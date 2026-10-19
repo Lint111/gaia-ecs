@@ -2,6 +2,7 @@
 // The file is generated. Do not edit it.
 #pragma once
 
+
 #if __has_include(<version>)
 	#include <version>
 #endif
@@ -817,6 +818,7 @@ namespace gaia {
 
 //------------------------------------------------------------------------------
 
+
 //------------------------------------------------------------------------------
 // DO NOT MODIFY THIS FILE
 //------------------------------------------------------------------------------
@@ -890,7 +892,7 @@ namespace gaia {
 				GAIA_MSVC_WARNING_POP()                                                                                        \
 			} while (0)
 	#else
-	// For non-Debug builds simulate asserts
+		// For non-Debug builds simulate asserts
 		#if GAIA_DEBUG
 			#define GAIA_ASSERT_ENABLED 1
 			#define GAIA_ASSERT(cond)                                                                                        \
@@ -1047,6 +1049,7 @@ namespace gaia {
 #else
 	#include <alloca.h>
 #endif
+
 
 #include <cstddef>
 #include <cstdint>
@@ -2248,9 +2251,11 @@ namespace tracy {
 	#endif
 #endif
 
+
 #include <cstddef>
 #include <type_traits>
 #include <utility>
+
 
 namespace gaia {
 	namespace core {
@@ -2446,7 +2451,8 @@ namespace gaia {
 		//! \param it Iterator to offset.
 		//! \return Offset iterator.
 		template <typename It, typename Diff>
-		GAIA_NODISCARD constexpr reverse_iterator<It, Diff> operator+(Diff offset, const reverse_iterator<It, Diff>& it) {
+		GAIA_NODISCARD constexpr reverse_iterator<It, Diff> operator+(
+				Diff offset, const reverse_iterator<It, Diff>& it) {
 			return it + offset;
 		}
 
@@ -2592,10 +2598,12 @@ namespace gaia {
 // (See accompanying file ../../LICENSE_1_0.txt or copy at https://www.boost.org/LICENSE_1_0.txt)
 //////////////////////////////////////////////////////////////////////////////////////////////////
 
-	#include <cstddef>
-	#include <initializer_list>
-	#include <tuple>
-	#include <type_traits>
+
+#include <cstddef>
+#include <initializer_list>
+#include <tuple>
+#include <type_traits>
+
 
 namespace gaia {
 	namespace core {
@@ -2737,11 +2745,11 @@ namespace gaia {
 			template <span_size_type E = Extent, typename std::enable_if<(E == DynamicSpanExtent || E <= 0), int>::type = 0>
 			constexpr span() noexcept {}
 
-			//! Rejects temporary initializer-list storage because its backing array expires at the end of the full
-			//! expression.
+			//! Rejects temporary initializer-list storage because its backing array expires at the end of the full expression.
 			//! \tparam U Initializer-list element type.
 			template <
-					typename U, typename std::enable_if<std::is_convertible<U (*)[], element_kind (*)[]>::value, int>::type = 0>
+					typename U,
+					typename std::enable_if<std::is_convertible<U (*)[], element_kind (*)[]>::value, int>::type = 0>
 			span(std::initializer_list<U>) = delete;
 
 			//! Constructs a view over count elements starting at ptr.
@@ -3020,6 +3028,7 @@ namespace std {
 
 #include <cstdint>
 #include <type_traits>
+
 
 namespace gaia {
 	namespace core {
@@ -3431,6 +3440,7 @@ namespace gaia {
 #include <cstdint>
 #include <type_traits>
 
+
 namespace gaia {
 	namespace core {
 		//----------------------------------------------------------------------
@@ -3538,6 +3548,7 @@ namespace gaia {
 			}
 		}
 
+
 		//! Applies \a func to every element in the iterator range [`first`, `last`).
 		//! \tparam InputIt Iterator type.
 		//! \tparam Func Callable type.
@@ -3563,11 +3574,13 @@ namespace gaia {
 			return each(arr.begin(), arr.end(), func);
 		}
 
+
 		//! \cond INTERNAL
 		GAIA_DEFINE_HAS_MEMBER_FUNC(find);
 		GAIA_DEFINE_HAS_MEMBER_FUNC(find_if);
 		GAIA_DEFINE_HAS_MEMBER_FUNC(find_if_not);
 		//! \endcond
+
 
 		//----------------------------------------------------------------------
 		// Lookups
@@ -4864,9 +4877,11 @@ namespace gaia {
 	} // namespace core
 } // namespace gaia
 
+
 #include <tuple>
 #include <type_traits>
 #include <utility>
+
 
 namespace gaia {
 	namespace meta {
@@ -4917,8 +4932,7 @@ namespace gaia {
 			template <typename T>
 			struct is_empty_brace_constructible<T, 5, std::void_t<decltype((void)T{{}, {}, {}, {}, {}})>>: std::true_type {};
 			template <typename T>
-			struct is_empty_brace_constructible<T, 6, std::void_t<decltype((void)T{{}, {}, {}, {}, {}, {}})>>:
-					std::true_type {};
+			struct is_empty_brace_constructible<T, 6, std::void_t<decltype((void)T{{}, {}, {}, {}, {}, {}})>>: std::true_type {};
 			template <typename T>
 			struct is_empty_brace_constructible<T, 7, std::void_t<decltype((void)T{{}, {}, {}, {}, {}, {}, {}})>>:
 					std::true_type {};
@@ -4929,8 +4943,8 @@ namespace gaia {
 			struct is_empty_brace_constructible<T, 9, std::void_t<decltype((void)T{{}, {}, {}, {}, {}, {}, {}, {}, {}})>>:
 					std::true_type {};
 			template <typename T>
-			struct is_empty_brace_constructible<
-					T, 10, std::void_t<decltype((void)T{{}, {}, {}, {}, {}, {}, {}, {}, {}, {}})>>: std::true_type {};
+			struct is_empty_brace_constructible<T, 10, std::void_t<decltype((void)T{{}, {}, {}, {}, {}, {}, {}, {}, {}, {}})>>:
+					std::true_type {};
 			template <typename T>
 			struct is_empty_brace_constructible<
 					T, 11, std::void_t<decltype((void)T{{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}})>>: std::true_type {};
@@ -4978,7 +4992,8 @@ namespace gaia {
 			// single-argument converting constructor (e.g. T(int) vs T(T&&)) inside `{ ... }`.
 			struct any_class {
 				template <
-						typename U, typename = std::enable_if_t<std::is_class_v<core::raw_t<U>> || std::is_union_v<core::raw_t<U>>>>
+						typename U,
+						typename = std::enable_if_t<std::is_class_v<core::raw_t<U>> || std::is_union_v<core::raw_t<U>>>>
 				constexpr operator U();
 			};
 
@@ -5044,13 +5059,13 @@ namespace gaia {
 			template <typename T>
 			struct is_empty_then_any<
 					T, 14,
-					std::void_t<decltype((void)T{
-							{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, std::declval<any_type>()})>>: std::true_type {};
+					std::void_t<decltype((void)T{{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, std::declval<any_type>()})>>:
+					std::true_type {};
 			template <typename T>
 			struct is_empty_then_any<
 					T, 15,
-					std::void_t<decltype((void)T{
-							{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, std::declval<any_type>()})>>:
+					std::void_t<
+							decltype((void)T{{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, std::declval<any_type>()})>>:
 					std::true_type {};
 
 			template <typename... Ts>
@@ -5125,7 +5140,7 @@ namespace gaia {
 
 			template <typename T>
 			constexpr int detect_struct_member_count_fallback() noexcept {
-				constexpr int MaxSupported = 15;
+				constexpr int MaxSupported = 31;
 				constexpr int nBraced = detect_braced_tagged_count<T, MaxSupported>();
 				if constexpr (nBraced > MaxSupported) {
 					return -1;
@@ -5142,13 +5157,14 @@ namespace gaia {
 				if constexpr (std::is_empty_v<T>) {
 					return 0;
 				} else {
-					constexpr int MaxSupported = 15;
+					constexpr int MaxSupported = 31;
+					constexpr int FastMaxSupported = 15;
 					// Fast path for default-constructible aggregates: binary search with `{}` takes
 					// 4-5 probes, avoids brace elision, and instantiates zero conversion operators.
 					if constexpr (std::is_default_constructible_v<T>) {
-						constexpr int nEmpty = search_max_empty_brace<T, 0, MaxSupported + 1>();
-						if constexpr (nEmpty > MaxSupported)
-							return -1;
+						constexpr int nEmpty = search_max_empty_brace<T, 0, FastMaxSupported + 1>();
+						if constexpr (nEmpty > FastMaxSupported)
+							return detect_struct_member_count_fallback<T>();
 						else if constexpr (nEmpty > 0) {
 							// Guard against default-constructible aggregates whose later members have default member
 							// initializers (non-default-constructible) or explicit default constructors, where `{}` stops early.
@@ -5219,6 +5235,54 @@ namespace gaia {
 
 			if constexpr (Count == 0) {
 				return std::make_tuple();
+			} else if constexpr (Count == 31) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29, p30, p31] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29, p30, p31);
+			} else if constexpr (Count == 30) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29, p30] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29, p30);
+			} else if constexpr (Count == 29) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28, p29);
+			} else if constexpr (Count == 28) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27, p28);
+			} else if constexpr (Count == 27) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26, p27);
+			} else if constexpr (Count == 26) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25, p26);
+			} else if constexpr (Count == 25) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25);
+			} else if constexpr (Count == 24) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24);
+			} else if constexpr (Count == 23) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23);
+			} else if constexpr (Count == 22) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22);
+			} else if constexpr (Count == 21) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21);
+			} else if constexpr (Count == 20) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20);
+			} else if constexpr (Count == 19) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19);
+			} else if constexpr (Count == 18) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18);
+			} else if constexpr (Count == 17) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17);
+			} else if constexpr (Count == 16) {
+				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16] = GAIA_FWD(object);
+				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16);
 			} else if constexpr (Count == 15) {
 				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15] = GAIA_FWD(object);
 				return std::make_tuple(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15);
@@ -5298,6 +5362,8 @@ namespace gaia {
 
 			if constexpr (Count == 0) {
 				visitor();
+			} else if constexpr (Count > 15) {
+				return std::apply(GAIA_FWD(visitor), struct_to_tuple(object));
 			} else if constexpr (Count == 15) {
 				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15] = object;
 				return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15);
@@ -5351,6 +5417,7 @@ namespace gaia {
 		GAIA_MSVC_WARNING_POP() // C4702
 	} // namespace meta
 } // namespace gaia
+
 
 namespace gaia {
 	namespace meta {
@@ -5523,6 +5590,7 @@ namespace gaia {
 #include <tuple>
 #include <type_traits>
 #include <utility>
+
 
 #include <cstdint>
 #include <cstring>
@@ -6732,8 +6800,7 @@ namespace gaia {
 			//! \tparam Item Field index.
 			//! \param s Backing byte span. Its size is the value capacity.
 			//! \param idx First value index.
-			//! \return Field span beginning at the requested index, or an empty span when \a s is empty or \a idx is out of
-			//! range.
+			//! \return Field span beginning at the requested index, or an empty span when \a s is empty or \a idx is out of range.
 			template <size_t Item>
 			GAIA_NODISCARD constexpr static auto get(std::span<const uint8_t> s, size_t idx) noexcept {
 				if (s.empty() || idx >= s.size())
@@ -6805,8 +6872,7 @@ namespace gaia {
 			//! \tparam Item Field index.
 			//! \param s Backing byte span. Its size is the value capacity.
 			//! \param idx First value index.
-			//! \return Field span beginning at the requested index, or an empty span when \a s is empty or \a idx is out of
-			//! range.
+			//! \return Field span beginning at the requested index, or an empty span when \a s is empty or \a idx is out of range.
 			template <size_t Item>
 			GAIA_NODISCARD constexpr static auto set(std::span<uint8_t> s, size_t idx) noexcept {
 				if (s.empty() || idx >= s.size())
@@ -7126,6 +7192,7 @@ namespace gaia {
 #include <cstdint>
 #include <type_traits>
 
+
 namespace gaia {
 	namespace mem {
 		//! Reports whether a type supports a copy operation used by Gaia-ECS storage.
@@ -7211,7 +7278,8 @@ namespace gaia {
 
 			template <typename T>
 			void copy_element_soa(
-					uint8_t* dst, const uint8_t* src, uint32_t idxDst, uint32_t idxSrc, uint32_t sizeDst, uint32_t sizeSrc) {
+					uint8_t* dst, const uint8_t* src, uint32_t idxDst, uint32_t idxSrc,
+					uint32_t sizeDst, uint32_t sizeSrc) {
 				GAIA_MSVC_WARNING_PUSH()
 				GAIA_MSVC_WARNING_DISABLE(6385)
 
@@ -7517,8 +7585,8 @@ namespace gaia {
 		//! \param sizeSrc Source capacity for SoA field strides.
 		template <typename T, bool SOA = mem::is_soa_layout_v<T>>
 		void move_element(
-				uint8_t* dst, uint8_t* src, uint32_t idxDst, uint32_t idxSrc, [[maybe_unused]] uint32_t sizeDst,
-				[[maybe_unused]] uint32_t sizeSrc) {
+				uint8_t* dst, uint8_t* src, uint32_t idxDst, uint32_t idxSrc,
+				[[maybe_unused]] uint32_t sizeDst, [[maybe_unused]] uint32_t sizeSrc) {
 			if GAIA_UNLIKELY (src == dst && idxSrc == idxDst)
 				return;
 
@@ -7595,8 +7663,8 @@ namespace gaia {
 		//! \param sizeDst Number of elements in destination
 		template <typename T, bool SOA = mem::is_soa_layout_v<T>>
 		void swap_elements(
-				uint8_t* dst, uint8_t* src, uint32_t idxDst, uint32_t idxSrc, [[maybe_unused]] uint32_t sizeDst,
-				[[maybe_unused]] uint32_t sizeSrc) {
+				uint8_t* dst, uint8_t* src, uint32_t idxDst, uint32_t idxSrc,
+				[[maybe_unused]] uint32_t sizeDst, [[maybe_unused]] uint32_t sizeSrc) {
 			if GAIA_UNLIKELY (src == dst && idxSrc == idxDst)
 				return;
 
@@ -7717,6 +7785,7 @@ namespace gaia {
 
 #include <cinttypes>
 
+
 namespace gaia {
 	namespace mem {
 		//! \cond INTERNAL
@@ -7765,6 +7834,8 @@ namespace gaia {
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+
+
 
 namespace gaia {
 	namespace cnt {
@@ -7992,10 +8063,12 @@ namespace gaia {
 	} // namespace cnt
 } // namespace gaia
 
+
 #include <cstddef>
 #include <tuple>
 #include <type_traits>
 #include <utility>
+
 
 namespace gaia {
 	namespace cnt {
@@ -8357,9 +8430,7 @@ namespace gaia {
 
 			dyn_singleton() {
 				static_assert(std::is_trivially_destructible_v<T>, "Arena cleanup belongs in done()");
-				if (std::atexit([] {
-							get().done();
-						}) != 0)
+				if (std::atexit([] { get().done(); }) != 0)
 					m_obj.done();
 			}
 
@@ -8383,12 +8454,16 @@ namespace gaia {
 #include <cstdint>
 #include <cstdio>
 
+
+
 #include <cstddef>
 #include <initializer_list>
 #include <type_traits>
 #include <utility>
 
+
 #include <cstdlib>
+
 
 namespace gaia {
 	namespace cnt {
@@ -8633,7 +8708,8 @@ namespace gaia {
 					m_cnt = count;
 				} else {
 					resize(count);
-					mem::copy_elements<T, false>(m_pData, (const uint8_t*)other.m_pData, count, 0, capacity(), other.capacity());
+					mem::copy_elements<T, false>(
+							m_pData, (const uint8_t*)other.m_pData, count, 0, capacity(), other.capacity());
 				}
 			}
 
@@ -10337,6 +10413,7 @@ namespace gaia {
 
 #include <cinttypes>
 
+
 namespace gaia {
 	namespace mem {
 		//! \cond INTERNAL
@@ -10434,12 +10511,9 @@ namespace gaia {
 				m_top = (uint32_t)start;
 #endif
 				if constexpr (needsRecord) {
-					[[maybe_unused]] auto* rec =
-							::new ((void*)(aligned - overhead)) record{nullptr, m_lastRecord, (uint32_t)m_pos};
+					[[maybe_unused]] auto* rec = ::new ((void*)(aligned - overhead)) record{nullptr, m_lastRecord, (uint32_t)m_pos};
 					if constexpr (!trivial)
-						rec->destroy = [](void* ptr, uint32_t n) {
-							core::call_dtor_n((T*)ptr, n);
-						};
+						rec->destroy = [](void* ptr, uint32_t n) { core::call_dtor_n((T*)ptr, n); };
 					m_lastRecord = (uint32_t)start;
 				}
 
@@ -10490,8 +10564,10 @@ namespace gaia {
 	} // namespace mem
 } // namespace gaia
 
+
 #include <cstdint>
 #include <type_traits>
+
 
 #include <cstdint>
 #include <type_traits>
@@ -11042,10 +11118,12 @@ namespace gaia {
 	} // namespace cnt
 } // namespace gaia
 
+
 #include <cstddef>
 #include <initializer_list>
 #include <type_traits>
 #include <utility>
+
 
 namespace gaia {
 	namespace cnt {
@@ -11176,7 +11254,8 @@ namespace gaia {
 					m_cnt = count;
 				} else {
 					resize(count);
-					mem::copy_elements<T, false>(m_pData, (const uint8_t*)other.m_pData, count, 0, capacity(), other.capacity());
+					mem::copy_elements<T, false>(
+							m_pData, (const uint8_t*)other.m_pData, count, 0, capacity(), other.capacity());
 				}
 			}
 
@@ -11808,10 +11887,12 @@ namespace gaia {
 	} // namespace cnt
 } // namespace gaia
 
+
 #include <cstddef>
 #include <initializer_list>
 #include <type_traits>
 #include <utility>
+
 
 namespace gaia {
 	namespace cnt {
@@ -12671,8 +12752,7 @@ namespace gaia {
 			template <size_t Item>
 			auto view_mut() noexcept {
 				return mem::data_view_policy<T::gaia_Data_Layout, T>::template set<Item>(
-									 std::span<uint8_t>{GAIA_ACC((uint8_t*)m_pData), capacity()})
-						.subspan(0, size());
+						std::span<uint8_t>{GAIA_ACC((uint8_t*)m_pData), capacity()}).subspan(0, size());
 			}
 
 			//! Returns a read-only view of one structure-of-arrays member.
@@ -12681,8 +12761,7 @@ namespace gaia {
 			template <size_t Item>
 			auto view() const noexcept {
 				return mem::data_view_policy<T::gaia_Data_Layout, T>::template get<Item>(
-									 std::span<const uint8_t>{GAIA_ACC((const uint8_t*)m_pData), capacity()})
-						.subspan(0, size());
+						std::span<const uint8_t>{GAIA_ACC((const uint8_t*)m_pData), capacity()}).subspan(0, size());
 			}
 		};
 
@@ -12710,10 +12789,12 @@ namespace gaia {
 	} // namespace cnt
 } // namespace gaia
 
+
 #include <cstddef>
 #include <initializer_list>
 #include <type_traits>
 #include <utility>
+
 
 namespace gaia {
 	namespace cnt {
@@ -13550,6 +13631,7 @@ namespace gaia {
 #include <cstdint>
 #include <type_traits>
 
+
 namespace gaia {
 	namespace cnt {
 		//! Dynamically sized bit set.
@@ -14048,6 +14130,8 @@ namespace gaia {
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
+
+
 
 namespace gaia {
 	namespace cnt {
@@ -14740,7 +14824,8 @@ namespace gaia {
 				page_type& operator=(const page_type&) = delete;
 
 				page_type(page_type&& other) noexcept:
-						aliveMask(other.aliveMask), keptMask(other.keptMask), liveCount(other.liveCount), pStorage(other.pStorage) {
+						aliveMask(other.aliveMask), keptMask(other.keptMask), liveCount(other.liveCount),
+						pStorage(other.pStorage) {
 					GAIA_FOR(PageCapacity) {
 						handles[i] = other.handles[i];
 						nextFree[i] = other.nextFree[i];
@@ -15558,6 +15643,7 @@ namespace gaia {
 	} // namespace cnt
 } // namespace gaia
 
+
 GAIA_CLANG_WARNING_PUSH()
 GAIA_GCC_WARNING_PUSH()
 GAIA_CLANG_WARNING_DISABLE("-Wpadded")
@@ -15601,20 +15687,22 @@ GAIA_GCC_WARNING_DISABLE("-Wconversion")
 // SOFTWARE.
 
 #ifndef ROBIN_HOOD_H_INCLUDED
-	#define ROBIN_HOOD_H_INCLUDED
+#define ROBIN_HOOD_H_INCLUDED
 
-	// see https://semver.org/
-	#define ROBIN_HOOD_VERSION_MAJOR 3 // for incompatible API changes
-	#define ROBIN_HOOD_VERSION_MINOR 11 // for adding functionality in a backwards-compatible manner
-	#define ROBIN_HOOD_VERSION_PATCH 5 // for backwards-compatible bug fixes
+// see https://semver.org/
+#define ROBIN_HOOD_VERSION_MAJOR 3 // for incompatible API changes
+#define ROBIN_HOOD_VERSION_MINOR 11 // for adding functionality in a backwards-compatible manner
+#define ROBIN_HOOD_VERSION_PATCH 5 // for backwards-compatible bug fixes
 
-	#include <cstdlib>
-	#include <cstring>
-	#include <initializer_list>
-	#include <new>
-	#include <tuple>
-	#include <type_traits>
-	#include <utility>
+
+#include <cstdlib>
+#include <cstring>
+#include <initializer_list>
+#include <new>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+
 
 //! \file
 //! \brief Compile-time serialization entry points.
@@ -15623,15 +15711,20 @@ GAIA_GCC_WARNING_DISABLE("-Wconversion")
 //! Best suited when the serializer type is known at compile time.
 //! This is a binary traversal API. JSON document I/O uses ser::ser_json.
 
-	#include <type_traits>
-	#include <utility>
 
-	#include <type_traits>
-	#include <utility>
+#include <type_traits>
+#include <utility>
 
-	#include <cstdint>
-	#include <string_view>
-	#include <type_traits>
+
+#include <type_traits>
+#include <utility>
+
+
+
+#include <cstdint>
+#include <string_view>
+#include <type_traits>
+
 
 namespace gaia {
 	namespace util {
@@ -15738,10 +15831,9 @@ namespace gaia {
 		namespace detail {
 			template <typename T>
 			struct is_trivially_serializable_impl {
-				static constexpr bool value =
-						(std::is_pointer_v<T> || std::is_member_pointer_v<T> || std::is_null_pointer_v<T>)
-								? false
-								: (std::is_enum_v<T> || std::is_fundamental_v<T> || std::is_trivially_copyable_v<T>);
+				static constexpr bool value = (std::is_pointer_v<T> || std::is_member_pointer_v<T> || std::is_null_pointer_v<T>)
+																					? false
+																					: (std::is_enum_v<T> || std::is_fundamental_v<T> || std::is_trivially_copyable_v<T>);
 			};
 
 			template <typename T, size_t Extent>
@@ -15778,7 +15870,8 @@ namespace gaia {
 			struct is_supported_int_kind<T, true>:
 					std::bool_constant<
 							std::is_same_v<std::remove_cv_t<T>, bool> ||
-							(std::is_same_v<std::remove_cv_t<T>, wchar_t> && (sizeof(T) == 1 || sizeof(T) == 2 || sizeof(T) == 4)) ||
+							(std::is_same_v<std::remove_cv_t<T>, wchar_t> &&
+							 (sizeof(T) == 1 || sizeof(T) == 2 || sizeof(T) == 4)) ||
 							(!std::is_same_v<std::remove_cv_t<T>, wchar_t> &&
 							 (sizeof(T) == 1 || sizeof(T) == 2 || sizeof(T) == 4 || sizeof(T) == 8))> {};
 
@@ -15788,10 +15881,10 @@ namespace gaia {
 					return serialization_type_id::b;
 				} else if constexpr (std::is_same_v<T, char>) {
 					return serialization_type_id::s8;
-	#if defined(__cpp_char8_t)
+#if defined(__cpp_char8_t)
 				} else if constexpr (std::is_same_v<T, char8_t>) {
 					return serialization_type_id::c8;
-	#endif
+#endif
 				} else if constexpr (std::is_same_v<T, char16_t>) {
 					return serialization_type_id::c16;
 				} else if constexpr (std::is_same_v<T, char32_t>) {
@@ -15828,8 +15921,8 @@ namespace gaia {
 		//! \tparam T Type to inspect.
 		template <typename T>
 		struct is_flt_kind_id:
-				std::bool_constant<std::is_same_v<float, std::remove_cv_t<T>> || std::is_same_v<double, std::remove_cv_t<T>>> {
-		};
+				std::bool_constant<
+						std::is_same_v<float, std::remove_cv_t<T>> || std::is_same_v<double, std::remove_cv_t<T>>> {};
 
 		//! Returns the serialization identifier for an integral type.
 		//! \tparam T Supported integral type.
@@ -16368,8 +16461,9 @@ namespace gaia {
 	} // namespace ser
 } // namespace gaia
 
-	#include <cstring>
-	#include <type_traits>
+#include <cstring>
+#include <type_traits>
+
 
 namespace gaia {
 	namespace ser {
@@ -16453,8 +16547,7 @@ namespace gaia {
 					if (nextSize <= cap)
 						return;
 
-					const auto minCap64 =
-							(uint64_t)((nextSize / CapacityIncreaseSize) * CapacityIncreaseSize) + CapacityIncreaseSize;
+					const auto minCap64 = (uint64_t)((nextSize / CapacityIncreaseSize) * CapacityIncreaseSize) + CapacityIncreaseSize;
 					const auto clampedMinCap = minCap64 > MaxBytes ? (uint32_t)MaxBytes : (uint32_t)minCap64;
 					m_data.reserve(cnt::detail::resize_capacity(cnt::ResizePolicy::Scale, cap, clampedMinCap, MaxBytes));
 				}
@@ -16684,7 +16777,7 @@ namespace gaia {
 				load_dispatch(s, arg, loadTrivial);
 			}
 
-	#if GAIA_ASSERT_ENABLED
+#if GAIA_ASSERT_ENABLED
 			template <typename T, typename = void>
 			struct has_bytes_and_resize: std::false_type {};
 			template <typename T>
@@ -16725,7 +16818,7 @@ namespace gaia {
 				GAIA_ASSERT(!scratch.failed());
 				GAIA_ASSERT(scratch.tell() == pos1);
 			}
-	#endif
+#endif
 
 			//! Minimal writer used by ser::bytes to count produced unaligned bytes without storing data.
 			class size_counter {
@@ -16805,7 +16898,7 @@ namespace gaia {
 			detail::load_one(reader, data);
 		}
 
-	#if GAIA_ASSERT_ENABLED
+#if GAIA_ASSERT_ENABLED
 		//! Write \param data using \tparam Writer at compile-time, then read it afterwards.
 		//! Used to verify that both save and load work correctly.
 		//! \param writer Writer used to serialize \a data.
@@ -16818,116 +16911,116 @@ namespace gaia {
 		void check(Writer& writer, const T& data) {
 			detail::check_one(writer, data);
 		}
-	#endif
+#endif
 	} // namespace ser
 } // namespace gaia
 
-	// #define ROBIN_HOOD_STD_SMARTPOINTERS
-	#if defined(ROBIN_HOOD_STD_SMARTPOINTERS)
-		#include <memory>
-	#endif
+// #define ROBIN_HOOD_STD_SMARTPOINTERS
+#if defined(ROBIN_HOOD_STD_SMARTPOINTERS)
+	#include <memory>
+#endif
 
-	// #define ROBIN_HOOD_LOG_ENABLED
-	#ifdef ROBIN_HOOD_LOG_ENABLED
-		#define ROBIN_HOOD_LOG(x, ...) GAIA_LOG_D("L:%s@%d: " x, __FUNCTION__, __LINE__, ##__VA_ARGS__)
+// #define ROBIN_HOOD_LOG_ENABLED
+#ifdef ROBIN_HOOD_LOG_ENABLED
+	#define ROBIN_HOOD_LOG(x, ...) GAIA_LOG_D("L:%s@%d: " x, __FUNCTION__, __LINE__, ##__VA_ARGS__)
+#else
+	#define ROBIN_HOOD_LOG(...)
+#endif
+
+// #define ROBIN_HOOD_TRACE_ENABLED
+#ifdef ROBIN_HOOD_TRACE_ENABLED
+	#define ROBIN_HOOD_TRACE(x, ...) GAIA_LOG_D("T:%s@%d: " x, __FUNCTION__, __LINE__, ##__VA_ARGS__)
+#else
+	#define ROBIN_HOOD_TRACE(...)
+#endif
+
+// all non-argument macros should use this facility. See
+// https://www.fluentcpp.com/2019/05/28/better-macros-better-flags/
+#define ROBIN_HOOD(x) ROBIN_HOOD_PRIVATE_DEFINITION_##x()
+
+// mark unused members with this macro
+#define ROBIN_HOOD_UNUSED(identifier)
+
+// bitness
+#if SIZE_MAX == UINT32_MAX
+	#define ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() 32
+#elif SIZE_MAX == UINT64_MAX
+	#define ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() 64
+#else
+	#error Unsupported bitness
+#endif
+
+// exceptions
+#if !defined(__cpp_exceptions) && !defined(__EXCEPTIONS) && !defined(_CPPUNWIND)
+	#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_EXCEPTIONS() 0
+	#define ROBIN_HOOD_STD_OUT_OF_RANGE void
+#else
+	#include <stdexcept>
+	#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_EXCEPTIONS() 1
+	#define ROBIN_HOOD_STD_OUT_OF_RANGE std::out_of_range
+#endif
+
+// count leading/trailing bits
+#if !defined(ROBIN_HOOD_DISABLE_INTRINSICS)
+	#if ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() == 32
+		#define ROBIN_HOOD_COUNT_TRAILING_ZEROES(x) GAIA_CLZ(x)
+		#define ROBIN_HOOD_COUNT_LEADING_ZEROES(x) GAIA_CTZ(x)
 	#else
-		#define ROBIN_HOOD_LOG(...)
+		#define ROBIN_HOOD_COUNT_TRAILING_ZEROES(x) GAIA_CLZ64(x)
+		#define ROBIN_HOOD_COUNT_LEADING_ZEROES(x) GAIA_CTZ64(x)
 	#endif
+#endif
 
-	// #define ROBIN_HOOD_TRACE_ENABLED
-	#ifdef ROBIN_HOOD_TRACE_ENABLED
-		#define ROBIN_HOOD_TRACE(x, ...) GAIA_LOG_D("T:%s@%d: " x, __FUNCTION__, __LINE__, ##__VA_ARGS__)
-	#else
-		#define ROBIN_HOOD_TRACE(...)
-	#endif
+// fallthrough
+#ifndef __has_cpp_attribute // For backwards compatibility
+	#define __has_cpp_attribute(x) 0
+#endif
+#if __has_cpp_attribute(fallthrough)
+	#define ROBIN_HOOD_PRIVATE_DEFINITION_FALLTHROUGH() [[fallthrough]]
+#else
+	#define ROBIN_HOOD_PRIVATE_DEFINITION_FALLTHROUGH()
+#endif
 
-	// all non-argument macros should use this facility. See
-	// https://www.fluentcpp.com/2019/05/28/better-macros-better-flags/
-	#define ROBIN_HOOD(x) ROBIN_HOOD_PRIVATE_DEFINITION_##x()
-
-	// mark unused members with this macro
-	#define ROBIN_HOOD_UNUSED(identifier)
-
-	// bitness
-	#if SIZE_MAX == UINT32_MAX
-		#define ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() 32
-	#elif SIZE_MAX == UINT64_MAX
-		#define ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() 64
-	#else
-		#error Unsupported bitness
-	#endif
-
-	// exceptions
-	#if !defined(__cpp_exceptions) && !defined(__EXCEPTIONS) && !defined(_CPPUNWIND)
-		#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_EXCEPTIONS() 0
-		#define ROBIN_HOOD_STD_OUT_OF_RANGE void
-	#else
-		#include <stdexcept>
-		#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_EXCEPTIONS() 1
-		#define ROBIN_HOOD_STD_OUT_OF_RANGE std::out_of_range
-	#endif
-
-	// count leading/trailing bits
-	#if !defined(ROBIN_HOOD_DISABLE_INTRINSICS)
-		#if ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() == 32
-			#define ROBIN_HOOD_COUNT_TRAILING_ZEROES(x) GAIA_CLZ(x)
-			#define ROBIN_HOOD_COUNT_LEADING_ZEROES(x) GAIA_CTZ(x)
-		#else
-			#define ROBIN_HOOD_COUNT_TRAILING_ZEROES(x) GAIA_CLZ64(x)
-			#define ROBIN_HOOD_COUNT_LEADING_ZEROES(x) GAIA_CTZ64(x)
-		#endif
-	#endif
-
-	// fallthrough
-	#ifndef __has_cpp_attribute // For backwards compatibility
-		#define __has_cpp_attribute(x) 0
-	#endif
-	#if __has_cpp_attribute(fallthrough)
-		#define ROBIN_HOOD_PRIVATE_DEFINITION_FALLTHROUGH() [[fallthrough]]
-	#else
-		#define ROBIN_HOOD_PRIVATE_DEFINITION_FALLTHROUGH()
-	#endif
-
-	// detect if native wchar_t type is availiable in MSVC
-	#ifdef _MSC_VER
-		#ifdef _NATIVE_WCHAR_T_DEFINED
-			#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 1
-		#else
-			#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 0
-		#endif
-	#else
+// detect if native wchar_t type is availiable in MSVC
+#ifdef _MSC_VER
+	#ifdef _NATIVE_WCHAR_T_DEFINED
 		#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 1
+	#else
+		#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 0
 	#endif
+#else
+	#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 1
+#endif
 
-	// detect if MSVC supports the pair(std::piecewise_construct_t,...) constructor being constexpr
-	#ifdef _MSC_VER
-		#if _MSC_VER <= 1900
-			#define ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 1
-		#else
-			#define ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 0
-		#endif
+// detect if MSVC supports the pair(std::piecewise_construct_t,...) constructor being constexpr
+#ifdef _MSC_VER
+	#if _MSC_VER <= 1900
+		#define ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 1
 	#else
 		#define ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 0
 	#endif
+#else
+	#define ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 0
+#endif
 
-	// workaround missing "is_trivially_copyable" in g++ < 5.0
-	// See https://stackoverflow.com/a/31798726/48181
-	#if GAIA_COMPILER_GCC && __GNUC__ < 5
-		#define ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(...) __has_trivial_copy(__VA_ARGS__)
-	#else
-		#define ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(...) std::is_trivially_copyable<__VA_ARGS__>::value
-	#endif
+// workaround missing "is_trivially_copyable" in g++ < 5.0
+// See https://stackoverflow.com/a/31798726/48181
+#if GAIA_COMPILER_GCC && __GNUC__ < 5
+	#define ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(...) __has_trivial_copy(__VA_ARGS__)
+#else
+	#define ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(...) std::is_trivially_copyable<__VA_ARGS__>::value
+#endif
 
 namespace robin_hood {
 
 	namespace detail {
 
-	// make sure we static_cast to the correct type for hash_int
-	#if ROBIN_HOOD(BITNESS) == 64
+// make sure we static_cast to the correct type for hash_int
+#if ROBIN_HOOD(BITNESS) == 64
 		using SizeT = uint64_t;
-	#else
+#else
 		using SizeT = uint32_t;
-	#endif
+#endif
 
 		template <typename T>
 		T rotr(T x, unsigned k) {
@@ -16957,16 +17050,16 @@ namespace robin_hood {
 		// inlinings more difficult. Throws are also generally the slow path.
 		template <typename E, typename... Args>
 		[[noreturn]] GAIA_NOINLINE
-	#if ROBIN_HOOD(HAS_EXCEPTIONS)
+#if ROBIN_HOOD(HAS_EXCEPTIONS)
 				void doThrow(Args&&... args) {
 			// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
 			throw E(GAIA_FWD(args)...);
 		}
-	#else
+#else
 				void doThrow(Args&&... ROBIN_HOOD_UNUSED(args) /*unused*/) {
 			abort();
 		}
-	#endif
+#endif
 
 		template <typename E, typename T, typename... Args>
 		T* assertNotNull(T* t, Args&&... args) {
@@ -17213,9 +17306,9 @@ namespace robin_hood {
 		template <typename... U1, typename... U2>
 		// MSVC 2015 produces error "C2476: ‘constexpr’ constructor does not initialize all members"
 		// if this constructor is constexpr
-	#if !ROBIN_HOOD(BROKEN_CONSTEXPR)
+#if !ROBIN_HOOD(BROKEN_CONSTEXPR)
 		constexpr
-	#endif
+#endif
 				pair(std::piecewise_construct_t /*unused*/, std::tuple<U1...> a, std::tuple<U2...> b) noexcept(noexcept(pair(
 						std::declval<std::tuple<U1...>&>(), std::declval<std::tuple<U2...>&>(), std::index_sequence_for<U1...>(),
 						std::index_sequence_for<U2...>()))):
@@ -17361,7 +17454,7 @@ namespace robin_hood {
 		}
 	};
 
-	#ifdef ROBIN_HOOD_STD_SMARTPOINTERS
+#ifdef ROBIN_HOOD_STD_SMARTPOINTERS
 	template <typename T>
 	struct hash<std::unique_ptr<T>> {
 		size_t operator()(std::unique_ptr<T> const& ptr) const noexcept {
@@ -17375,7 +17468,7 @@ namespace robin_hood {
 			return hash_int(reinterpret_cast<detail::SizeT>(ptr.get()));
 		}
 	};
-	#endif
+#endif
 
 	template <typename Enum>
 	struct hash<Enum, typename std::enable_if<std::is_enum<Enum>::value>::type> {
@@ -17395,18 +17488,18 @@ namespace robin_hood {
 		}
 	};
 
-	#define ROBIN_HOOD_HASH_INT(T)                                                                                       \
-		template <>                                                                                                        \
-		struct hash<T> {                                                                                                   \
-			size_t operator()(T const& obj) const noexcept {                                                                 \
-				return hash_int(static_cast<uint64_t>(obj));                                                                   \
-			}                                                                                                                \
-		}
+#define ROBIN_HOOD_HASH_INT(T)                                                                                         \
+	template <>                                                                                                          \
+	struct hash<T> {                                                                                                     \
+		size_t operator()(T const& obj) const noexcept {                                                                   \
+			return hash_int(static_cast<uint64_t>(obj));                                                                     \
+		}                                                                                                                  \
+	}
 
-	#if defined(__GNUC__) && !defined(__clang__)
-		#pragma GCC diagnostic push
-		#pragma GCC diagnostic ignored "-Wuseless-cast"
-	#endif
+#if defined(__GNUC__) && !defined(__clang__)
+	#pragma GCC diagnostic push
+	#pragma GCC diagnostic ignored "-Wuseless-cast"
+#endif
 	// see https://en.cppreference.com/w/cpp/utility/hash
 	ROBIN_HOOD_HASH_INT(bool);
 	ROBIN_HOOD_HASH_INT(char);
@@ -17414,9 +17507,9 @@ namespace robin_hood {
 	ROBIN_HOOD_HASH_INT(unsigned char);
 	ROBIN_HOOD_HASH_INT(char16_t);
 	ROBIN_HOOD_HASH_INT(char32_t);
-	#if ROBIN_HOOD(HAS_NATIVE_WCHART)
+#if ROBIN_HOOD(HAS_NATIVE_WCHART)
 	ROBIN_HOOD_HASH_INT(wchar_t);
-	#endif
+#endif
 	ROBIN_HOOD_HASH_INT(short);
 	ROBIN_HOOD_HASH_INT(unsigned short);
 	ROBIN_HOOD_HASH_INT(int);
@@ -17425,9 +17518,9 @@ namespace robin_hood {
 	ROBIN_HOOD_HASH_INT(long long);
 	ROBIN_HOOD_HASH_INT(unsigned long);
 	ROBIN_HOOD_HASH_INT(unsigned long long);
-	#if defined(__GNUC__) && !defined(__clang__)
-		#pragma GCC diagnostic pop
-	#endif
+#if defined(__GNUC__) && !defined(__clang__)
+	#pragma GCC diagnostic pop
+#endif
 	namespace detail {
 		template <typename, typename = void>
 		struct has_is_transparent: public std::false_type {};
@@ -17854,7 +17947,7 @@ namespace robin_hood {
 						mKeyVals += sizeof(size_t);
 						GAIA_MSVC_WARNING_POP()
 					}
-	#if defined(ROBIN_HOOD_DISABLE_INTRINSICS)
+#if defined(ROBIN_HOOD_DISABLE_INTRINSICS)
 					// we know for certain that within the next 8 bytes we'll find a non-zero one.
 					if GAIA_UNLIKELY (0U == detail::unaligned_load<uint32_t>(mInfo)) {
 						mInfo += 4;
@@ -17868,15 +17961,15 @@ namespace robin_hood {
 						mInfo += 1;
 						mKeyVals += 1;
 					}
-	#else
-		#if GAIA_LITTLE_ENDIAN
+#else
+	#if GAIA_LITTLE_ENDIAN
 					auto inc = ROBIN_HOOD_COUNT_TRAILING_ZEROES(n) / 8;
-		#else
+	#else
 					auto inc = ROBIN_HOOD_COUNT_LEADING_ZEROES(n) / 8;
-		#endif
+	#endif
 					mInfo += inc;
 					mKeyVals += inc;
-	#endif
+#endif
 				}
 
 				friend class Table<IsFlat, MaxLoadFactor100, key_type, mapped_type, hasher, key_equal>;
@@ -18813,9 +18906,9 @@ namespace robin_hood {
 
 			// calculation only allowed for 2^n values
 			GAIA_NODISCARD size_t calcNumBytesTotal(size_t numElements) const {
-	#if ROBIN_HOOD(BITNESS) == 64
+#if ROBIN_HOOD(BITNESS) == 64
 				return (numElements * sizeof(Node)) + calcNumBytesInfo(numElements);
-	#else
+#else
 				// make sure we're doing 64bit operations, so we are at least safe against 32bit overflows.
 				auto const ne = static_cast<uint64_t>(numElements);
 				auto const s = static_cast<uint64_t>(sizeof(Node));
@@ -18828,7 +18921,7 @@ namespace robin_hood {
 					throwOverflowError();
 				}
 				return total;
-	#endif
+#endif
 			}
 
 		private:
@@ -18904,11 +18997,11 @@ namespace robin_hood {
 			}
 
 			[[noreturn]] GAIA_NOINLINE void throwOverflowError() const {
-	#if ROBIN_HOOD(HAS_EXCEPTIONS)
+#if ROBIN_HOOD(HAS_EXCEPTIONS)
 				throw std::overflow_error("robin_hood::map overflow");
-	#else
+#else
 				abort();
-	#endif
+#endif
 			}
 
 			template <typename OtherKey, typename... Args>
@@ -19272,10 +19365,13 @@ namespace gaia {
 #include <type_traits>
 #include <utility>
 
+
+
 #include <cinttypes>
 #include <cstdint>
 #include <cstring>
 #include <type_traits>
+
 
 namespace gaia {
 	namespace mem {
@@ -19911,7 +20007,8 @@ namespace gaia {
 
 				using view_policy = mem::auto_view_policy<T>;
 				using bit_set = cnt::bitset<PageCapacity>;
-				static constexpr uint32_t DataAlignment = (uint32_t)(view_policy::Alignment > 1 ? view_policy::Alignment : 1);
+				static constexpr uint32_t DataAlignment =
+						(uint32_t)(view_policy::Alignment > 1 ? view_policy::Alignment : 1);
 				// Allocators backing mem_page (such as PagedAllocator with 16-byte blocks or malloc)
 				// do not guarantee alignment above MemoryBlockAlignment/max_align_t. Reserve slack bytes
 				// so aligned data starts at DataAlignment without overflowing AllocatedBytes and without
@@ -20817,7 +20914,8 @@ namespace gaia {
 			//! Forward mutable iterator matching the element data layout.
 			using iterator = std::conditional_t<mem::is_soa_layout_v<T>, iterator_soa, iterator_aos>;
 			//! Reverse mutable iterator matching the element data layout.
-			using iterator_reverse = std::conditional_t<mem::is_soa_layout_v<T>, iterator_soa_reverse, iterator_aos_reverse>;
+			using iterator_reverse =
+					std::conditional_t<mem::is_soa_layout_v<T>, iterator_soa_reverse, iterator_aos_reverse>;
 			//! Forward read-only iterator matching the element data layout.
 			using const_iterator = std::conditional_t<mem::is_soa_layout_v<T>, const_iterator_soa, const_iterator_aos>;
 			//! Reverse read-only iterator matching the element data layout.
@@ -21173,12 +21271,14 @@ namespace gaia {
 
 } // namespace gaia
 
+
 #include <cstddef>
 #include <initializer_list>
 #include <new>
 #include <tuple>
 #include <type_traits>
 #include <utility>
+
 
 namespace gaia {
 	namespace cnt {
@@ -21832,12 +21932,14 @@ namespace gaia {
 	} // namespace cnt
 } // namespace gaia
 
+
 #include <cstddef>
 #include <initializer_list>
 #include <new>
 #include <tuple>
 #include <type_traits>
 #include <utility>
+
 
 namespace gaia {
 	namespace cnt {
@@ -22528,8 +22630,7 @@ namespace gaia {
 			template <size_t Item>
 			auto view_mut() noexcept {
 				return mem::data_view_policy<T::gaia_Data_Layout, T>::template set<Item>(
-									 std::span<uint8_t>{GAIA_ACC((uint8_t*)&m_data[0]), extent})
-						.subspan(0, size());
+						std::span<uint8_t>{GAIA_ACC((uint8_t*)&m_data[0]), extent}).subspan(0, size());
 			}
 
 			//! Returns a read-only view of one structure-of-arrays member.
@@ -22538,8 +22639,7 @@ namespace gaia {
 			template <size_t Item>
 			auto view() const noexcept {
 				return mem::data_view_policy<T::gaia_Data_Layout, T>::template get<Item>(
-									 std::span<const uint8_t>{GAIA_ACC((const uint8_t*)&m_data[0]), extent})
-						.subspan(0, size());
+						std::span<const uint8_t>{GAIA_ACC((const uint8_t*)&m_data[0]), extent}).subspan(0, size());
 			}
 		};
 
@@ -22579,11 +22679,13 @@ namespace gaia {
 	} // namespace cnt
 } // namespace gaia
 
+
 #include <cstddef>
 #include <new>
 #include <tuple>
 #include <type_traits>
 #include <utility>
+
 
 namespace gaia {
 	namespace cnt {
@@ -23138,6 +23240,7 @@ namespace gaia {
 	} // namespace cnt
 } // namespace gaia
 
+
 GAIA_CLANG_WARNING_PUSH()
 GAIA_GCC_WARNING_PUSH()
 GAIA_CLANG_WARNING_DISABLE("-Wpadded")
@@ -23164,6 +23267,8 @@ namespace gaia {
 #include <initializer_list>
 #include <type_traits>
 #include <utility>
+
+
 
 namespace gaia {
 	namespace cnt {
@@ -25043,6 +25148,7 @@ namespace gaia {
 #include <type_traits>
 #include <utility>
 
+
 namespace gaia {
 	namespace cnt {
 		//! \cond INTERNAL
@@ -25282,6 +25388,7 @@ namespace gaia {
 			}
 
 		public:
+
 			constexpr sringbuffer() noexcept = default;
 
 			//! Constructs a ring buffer from an iterator range.
@@ -25546,11 +25653,13 @@ namespace gaia {
 
 } // namespace gaia
 
+
 #include <cstddef>
 #include <cstdint>
 #include <new>
 #include <type_traits>
 #include <utility>
+
 
 #include <type_traits>
 
@@ -25899,6 +26008,8 @@ namespace gaia {
 
 #include <tuple>
 #include <utility>
+
+
 
 namespace gaia {
 	namespace util {
@@ -26611,6 +26722,7 @@ namespace gaia {
 #include <cstdint>
 #include <cstring>
 
+
 namespace gaia {
 	namespace util {
 		//! Lightweight non-owning string view over a character sequence.
@@ -27025,8 +27137,7 @@ namespace gaia {
 
 				//! Keep the old allocation alive until both ranges have been copied.
 				cnt::darray<char> next;
-				next.reserve(
-						cnt::detail::resize_capacity(cnt::ResizePolicy::Scale, m_data.capacity(), newSize, m_data.max_size()));
+				next.reserve(cnt::detail::resize_capacity(cnt::ResizePolicy::Scale, m_data.capacity(), newSize, m_data.max_size()));
 				next.resize(newSize);
 				if (oldSize != 0)
 					memcpy(next.data(), m_data.data(), oldSize);
@@ -27341,11 +27452,14 @@ namespace gaia {
 	} // namespace util
 } // namespace gaia
 
+
 #include <cstring>
+
 
 #include <cstring>
 #include <type_traits>
 #include <utility>
+
 
 namespace gaia {
 	namespace ser {
@@ -27879,6 +27993,7 @@ namespace gaia {
 	#include <cstring>
 	#include <limits>
 	#include <type_traits>
+
 
 namespace gaia {
 	namespace ser {
@@ -29070,7 +29185,8 @@ namespace gaia {
 				}
 
 				if constexpr (sizeof(TFloat) < sizeof(double)) {
-					if (d < (double)(std::numeric_limits<TFloat>::lowest)() || d > (double)(std::numeric_limits<TFloat>::max)()) {
+					if (d < (double)(std::numeric_limits<TFloat>::lowest)() ||
+							d > (double)(std::numeric_limits<TFloat>::max)()) {
 						ok = false;
 						const TFloat v = (TFloat)0;
 						copy_field_bytes(pFieldData, size, v);
@@ -29262,13 +29378,17 @@ namespace gaia {
 
 #endif
 
+
+
 #if GAIA_PLATFORM_WINDOWS
 	#include <cstdio>
 	#include <cstdlib>
 
-	#if GAIA_PLATFORM_WINDOWS
 
-		#include <cstdint>
+
+#if GAIA_PLATFORM_WINDOWS
+
+	#include <cstdint>
 
 //! \cond
 // The Win32 API Gaia calls, without <windows.h>. Including <windows.h> from a public header would
@@ -29345,7 +29465,7 @@ namespace gaia {
 	} // namespace mt
 } // namespace gaia
 
-	#endif
+#endif
 #endif
 
 #define GAIA_THREAD_OFF 0
@@ -29383,6 +29503,8 @@ namespace gaia {
 
 #include <atomic>
 #include <thread>
+
+
 
 #if GAIA_PLATFORM_WINDOWS
 	#define GAIA_USE_MT_STD 1
@@ -29539,6 +29661,7 @@ namespace gaia {
 #include <atomic>
 #include <mutex>
 
+
 namespace gaia {
 	namespace mt {
 		namespace detail {
@@ -29675,7 +29798,10 @@ namespace gaia {
 #include <type_traits>
 #include <utility>
 
+
+
 #include <atomic>
+
 
 #include <cstdint>
 #include <type_traits>
@@ -30563,6 +30689,8 @@ namespace gaia {
 #include <atomic>
 #include <cinttypes>
 
+
+
 #define GAIA_LOG_JOB_STATES 0
 
 namespace gaia {
@@ -31225,7 +31353,10 @@ namespace gaia {
 	} // namespace mt
 } // namespace gaia
 
+
 #include <atomic>
+
+
 
 #if GAIA_PLATFORM_WINDOWS
 	#include <climits>
@@ -32437,12 +32568,14 @@ namespace gaia {
 					return;
 
 				// Waiting for a job that has not been initialized is nonsense.
-				GAIA_ASSERT(jobData.state.load(std::memory_order_acquire) != 0 || jobData.generation() != expectedGen);
+				GAIA_ASSERT(
+						jobData.state.load(std::memory_order_acquire) != 0 ||
+						jobData.generation() != expectedGen);
 
 				auto tryHelpWork = [&](JobHandle& outHandle) -> bool {
 					if (ctx != nullptr) {
-						const bool canHelpBackground = waitBackground && (ctx->background || m_backgroundWorkersCnt == 0 ||
-																															m_stop.load(std::memory_order_acquire));
+						const bool canHelpBackground = waitBackground &&
+								(ctx->background || m_backgroundWorkersCnt == 0 || m_stop.load(std::memory_order_acquire));
 						if (canHelpBackground && try_fetch_background_job(outHandle))
 							return true;
 						if (try_fetch_job(*ctx, outHandle))
@@ -32459,7 +32592,7 @@ namespace gaia {
 					// External non-pool thread: only help execute when there are no spawned workers for the target lane.
 					if (waitBackground)
 						return m_backgroundWorkersCnt == 0 && try_fetch_background_job(outHandle);
-
+					
 					if (m_workerThreadsCnt[(uint32_t)targetPrio] == 0) {
 						if (m_jobQueue[(uint32_t)targetPrio].try_pop(outHandle))
 							return true;
@@ -32481,8 +32614,8 @@ namespace gaia {
 					m_waiterCount.fetch_add(1, std::memory_order_seq_cst);
 
 					const auto state = jobData.state.load(std::memory_order_seq_cst);
-					const bool finished =
-							((state & JobState::STATE_BITS_MASK) >= JobState::Done) || (jobData.generation() != expectedGen);
+					const bool finished = ((state & JobState::STATE_BITS_MASK) >= JobState::Done) ||
+																(jobData.generation() != expectedGen);
 					if (!finished) {
 						if (tryHelpWork(otherJobHandle)) {
 							m_waiterCount.fetch_sub(1, std::memory_order_relaxed);
@@ -32691,8 +32824,7 @@ namespace gaia {
 					ret = pthread_attr_setinheritsched(&attr, PTHREAD_EXPLICIT_SCHED);
 					if (ret != 0) {
 						GAIA_LOG_W(
-								"pthread_attr_setinheritsched PTHREAD_EXPLICIT_SCHED failed for worker thread %u [prio=%u]. ErrCode = "
-								"%d",
+								"pthread_attr_setinheritsched PTHREAD_EXPLICIT_SCHED failed for worker thread %u [prio=%u]. ErrCode = %d",
 								workerIdx, (uint32_t)prio, ret);
 					}
 
@@ -32721,8 +32853,7 @@ namespace gaia {
 					ret = pthread_attr_setinheritsched(&attr, PTHREAD_EXPLICIT_SCHED);
 					if (ret != 0) {
 						GAIA_LOG_W(
-								"pthread_attr_setinheritsched PTHREAD_EXPLICIT_SCHED failed for worker thread %u [prio=%u]. ErrCode = "
-								"%d",
+								"pthread_attr_setinheritsched PTHREAD_EXPLICIT_SCHED failed for worker thread %u [prio=%u]. ErrCode = %d",
 								workerIdx, (uint32_t)prio, ret);
 					}
 
@@ -33364,14 +33495,18 @@ namespace gaia {
 	} // namespace mt
 } // namespace gaia
 
+
 #include <cinttypes>
 #include <cstdint>
 
+
 // #include "gaia/cnt/dbitset.h"
+
 
 #include <atomic>
 #include <cstdarg>
 #include <cstdint>
+
 
 namespace gaia {
 	namespace ecs {
@@ -33688,8 +33823,7 @@ namespace gaia {
 			//! \return Reference to the world's default ExecPool.
 			ExecPool& world_default_exec_pool(World& world);
 
-			//! Returns the inherited owner of \a id for \a entity, respecting component inheritance and
-			//! OnInstantiate::Inherit.
+			//! Returns the inherited owner of \a id for \a entity, respecting component inheritance and OnInstantiate::Inherit.
 			//! \param world Owning world.
 			//! \param entity Entity whose inherited owner is resolved.
 			//! \param id Component or pair id to resolve.
@@ -33751,7 +33885,8 @@ namespace gaia {
 			//! \param workerCtx Private worker context bound to the calling thread.
 			//! \param func System callback instance.
 			template <typename Func>
-			void system_run_query_work_range(const QueryWork& work, ExecRange range, WorkerExecCtx& workerCtx, Func& func);
+			void system_run_query_work_range(
+					const QueryWork& work, ExecRange range, WorkerExecCtx& workerCtx, Func& func);
 
 			//! Opaque ticket returned when registering a Query::job() or Query::each(..., Parallel) run.
 			struct ExecJobTicket {
@@ -33922,8 +34057,12 @@ namespace gaia {
 
 #include <cstdint>
 
+
 #include <cstdint>
 #include <type_traits>
+
+
+
 
 namespace gaia {
 	namespace ecs {
@@ -33988,8 +34127,6 @@ namespace gaia {
 				IdentifierData storage : 1;
 				//! Component is SoA
 				IdentifierData soa : meta::StructToTupleMaxTypes_Bits;
-				//! Unused part
-				IdentifierData unused : 1;
 			};
 			static_assert(sizeof(InternalData) == sizeof(Identifier));
 
@@ -34008,7 +34145,6 @@ namespace gaia {
 				data.size = size;
 				data.alig = alig;
 				data.storage = (IdentifierData)storage;
-				data.unused = 0;
 			}
 
 			//! Component id.
@@ -35007,8 +35143,10 @@ namespace gaia {
 
 #include <cstdint>
 
+
 #include <cstdint>
 #include <type_traits>
+
 
 namespace gaia {
 	namespace ecs {
@@ -35383,7 +35521,8 @@ namespace gaia {
 							GAIA_LOG_N(
 									"    ent [%u:%u], %.*s, aid:%u",
 									//
-									entity.id(), entity.gen(), (int)name.size(), name.empty() ? "" : name.data(), edge.second.id);
+									entity.id(), entity.gen(), (int)name.size(), name.empty() ? "" : name.data(),
+									edge.second.id);
 						}
 					}
 				};
@@ -35411,9 +35550,13 @@ namespace gaia {
 #include <type_traits>
 #include <utility>
 
+
+
+
 #include <cinttypes>
 #include <cstdint>
 #include <cstring>
+
 
 namespace gaia {
 	namespace ecs {
@@ -36081,6 +36224,9 @@ namespace gaia {
 
 #include <cstdint>
 
+
+
+
 //! \cond INTERNAL
 namespace gaia {
 	namespace ecs {
@@ -36235,8 +36381,10 @@ namespace gaia {
 #include <cstring>
 #include <type_traits>
 
+
 #include <cstdint>
 #include <cstring>
+
 
 namespace gaia {
 	namespace core {
@@ -36336,11 +36484,13 @@ namespace gaia {
 #include <cstring>
 #include <type_traits>
 
+
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <tuple>
 #include <type_traits>
+
 
 namespace gaia {
 	namespace ecs {
@@ -36738,7 +36888,8 @@ namespace gaia {
 				static constexpr DataStorageType storage_type() {
 					constexpr auto storageType = auto_storage_policy_v<U>;
 					if constexpr (storageType == DataStorageType::DontFragment) {
-						static_assert(!mem::is_soa_layout_v<U>, "GAIA_STORAGE(DontFragment) is not compatible with SoA layouts");
+						static_assert(
+								!mem::is_soa_layout_v<U>, "GAIA_STORAGE(DontFragment) is not compatible with SoA layouts");
 						if constexpr (std::is_empty_v<U>)
 							return DataStorageType::Table;
 						else
@@ -36955,7 +37106,9 @@ namespace gaia {
 						Raw tmp{};
 						const auto* pBase = reinterpret_cast<const uint8_t*>(&tmp);
 						static constexpr const char* FieldNames[meta::StructToTupleMaxTypes] = {
-								"f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12", "f13", "f14"};
+								"f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12", "f13", "f14",
+								"f15", "f16", "f17", "f18", "f19", "f20", "f21", "f22", "f23", "f24", "f25", "f26", "f27", "f28", "f29",
+								"f30"};
 						uint32_t fieldCount = 0;
 						meta::each_member(tmp, [&](auto&... members) {
 							auto add_field = [&](auto& member) {
@@ -38938,8 +39091,9 @@ namespace gaia {
 				auto logDesc = [](const ComponentCacheItem& item) {
 					const auto symbol = item.symbol_name();
 					GAIA_LOG_N(
-							"    hash:%016" PRIx64 ", size:%3u B, align:%3u B, [%u:%u] %.*s", item.hashLookup.hash, item.comp.size(),
-							item.comp.alig(), item.entity.id(), item.entity.gen(), (int)symbol.size(), symbol.data());
+							"    hash:%016" PRIx64 ", size:%3u B, align:%3u B, [%u:%u] %.*s", item.hashLookup.hash,
+							item.comp.size(), item.comp.alig(), item.entity.id(), item.entity.gen(), (int)symbol.size(),
+							symbol.data());
 				};
 				for (const auto* pItem: m_items) {
 					GAIA_ASSERT(pItem != nullptr);
@@ -38953,6 +39107,7 @@ namespace gaia {
 
 #include <cstdint>
 #include <type_traits>
+
 
 //! \cond INTERNAL
 namespace gaia {
@@ -41621,6 +41776,7 @@ namespace gaia {
 	} // namespace ecs
 } // namespace gaia
 
+
 //! \cond INTERNAL
 namespace gaia {
 	namespace ecs {
@@ -43345,8 +43501,12 @@ namespace gaia {
 #include <cstdint>
 #include <type_traits>
 
+
+
+
 #include <cstdint>
 #include <cstring>
+
 
 namespace gaia {
 	namespace ecs {
@@ -44562,6 +44722,7 @@ namespace gaia {
 	} // namespace ecs
 } // namespace gaia
 
+
 #include <cstdint>
 
 #if GAIA_OBSERVERS_ENABLED
@@ -44586,6 +44747,9 @@ namespace gaia {
 #endif
 
 #include <type_traits>
+
+
+
 
 namespace gaia {
 	namespace ecs {
@@ -45305,9 +45469,8 @@ namespace gaia {
 				GAIA_ASSERT(readCnt < MAX_ITEMS_IN_QUERY);
 				if (readCnt < MAX_ITEMS_IN_QUERY) {
 					reads[readCnt++] = entity;
-					hasPairPatterns |=
-							entity == All || (entity.pair() && (is_wildcard(entity) || is_variable((EntityId)entity.id()) ||
-																									is_variable((EntityId)entity.gen())));
+					hasPairPatterns |= entity == All || (entity.pair() && (is_wildcard(entity) || is_variable((EntityId)entity.id()) ||
+																							 is_variable((EntityId)entity.gen())));
 				}
 			}
 
@@ -45320,9 +45483,8 @@ namespace gaia {
 				GAIA_ASSERT(writeCnt < MAX_ITEMS_IN_QUERY);
 				if (writeCnt < MAX_ITEMS_IN_QUERY) {
 					writes[writeCnt++] = entity;
-					hasPairPatterns |=
-							entity == All || (entity.pair() && (is_wildcard(entity) || is_variable((EntityId)entity.id()) ||
-																									is_variable((EntityId)entity.gen())));
+					hasPairPatterns |= entity == All || (entity.pair() && (is_wildcard(entity) || is_variable((EntityId)entity.id()) ||
+																							 is_variable((EntityId)entity.gen())));
 				}
 			}
 
@@ -46332,8 +46494,9 @@ namespace gaia {
 								break;
 						}
 						const bool isPotentialInheritedTerm = query_term_uses_potential_inherited_id_matching(term);
-						const bool isCachedInheritedDataTerm = isPotentialInheritedTerm && world_term_uses_inherit_policy(*w, id) &&
-																									 !world_component_uses_sparse_storage(*w, id);
+						const bool isCachedInheritedDataTerm =
+								isPotentialInheritedTerm && world_term_uses_inherit_policy(*w, id) &&
+								!world_component_uses_sparse_storage(*w, id);
 						const bool isEntityFilterTerm = query_term_uses_entity_filter(*w, term);
 						canDirectCreateArchetypeMatch &= term.src == EntityBad && !isEntityFilterTerm;
 						if (id.pair() && (is_wildcard(id.id()) || is_wildcard(id.gen()))) {
@@ -46565,9 +46728,11 @@ namespace gaia {
 						dynamicCacheKind_old != data.dynamicCacheKind || dependencyFlags_old != data.deps.flags ||
 						createSelectorCnt_old != data.deps.createSelectorCnt || exclusionCnt_old != data.deps.exclusionCnt ||
 						relationCnt_old != data.deps.relationCnt || sourceEntityCnt_old != data.deps.sourceEntityCnt ||
-						sourceTermCnt_old != data.deps.sourceTermCnt || entityFilterTermMask_old != data.entityFilterTermMask ||
-						createSelectors_old != data.deps.createSelectors || exclusions_old != data.deps.exclusions ||
-						relations_old != data.deps.relations || sourceEntities_old != data.deps.sourceEntities)
+						sourceTermCnt_old != data.deps.sourceTermCnt ||
+						entityFilterTermMask_old != data.entityFilterTermMask ||
+						createSelectors_old != data.deps.createSelectors ||
+						exclusions_old != data.deps.exclusions || relations_old != data.deps.relations ||
+						sourceEntities_old != data.deps.sourceEntities)
 					data.flags |= QueryCtx::QueryFlags::Recompile;
 			}
 
@@ -46740,8 +46905,8 @@ namespace gaia {
 			return BadIndex;
 		}
 
-		GAIA_NODISCARD Entity
-		world_resolve_dynamic_term_src(const World& world, const QueryCtx::Data& data, const DynamicSrcResolveKey& key);
+		GAIA_NODISCARD Entity world_resolve_dynamic_term_src(
+				const World& world, const QueryCtx::Data& data, const DynamicSrcResolveKey& key);
 	} // namespace ecs
 } // namespace gaia
 
@@ -46782,7 +46947,8 @@ namespace gaia {
 				World& world, const Chunk& chunk, const Entity* pEntities, Entity id, bool& direct, uint32_t& compIdx,
 				const core::rem_cvref_t<T>*& pDataInherited);
 		template <typename T>
-		const core::rem_cvref_t<T>* world_query_inherited_arg_data_const(World& world, Entity owner, Entity id);
+		const core::rem_cvref_t<T>*
+		world_query_inherited_arg_data_const(World& world, Entity owner, Entity id);
 		bool world_term_uses_inherit_policy(const World& world, Entity term);
 		template <typename T>
 		Entity world_query_arg_id(World& world);
@@ -47198,11 +47364,9 @@ namespace gaia {
 					if (direct)
 						pData = reinterpret_cast<const U*>(pChunk->comp_ptr(compIdx, rowBase));
 
-					EntityTermViewGet view{pData,		(pData == nullptr && pDataInherited == nullptr) ? pEntities : nullptr,
-																 pWorld,	id,
-																 cnt,			pDataInherited,
-																 nullptr, EntityBad,
-																 false};
+					EntityTermViewGet view{
+							pData, (pData == nullptr && pDataInherited == nullptr) ? pEntities : nullptr, pWorld, id, cnt,
+							pDataInherited, nullptr, EntityBad, false};
 					if constexpr (mem::is_strided_aos_v<U>) {
 						if (direct)
 							view.stride = pChunk->comp_stride(compIdx);
@@ -47794,8 +47958,8 @@ namespace gaia {
 					}
 
 					const auto field = SoATermViewGetEntity<U>{pEntities, pWorld, id, cnt, singleEntity}.template get<Item>();
-					return SoATermFieldReadProxy<U, Item>{nullptr,	field.pEntities, field.pWorld,
-																								field.id, field.cnt,			 singleEntity};
+					return SoATermFieldReadProxy<U, Item>{
+							nullptr, field.pEntities, field.pWorld, field.id, field.cnt, singleEntity};
 				}
 
 				GAIA_NODISCARD constexpr size_t size() const noexcept {
@@ -47819,8 +47983,8 @@ namespace gaia {
 
 				GAIA_NODISCARD auto operator[](size_t idx) {
 					GAIA_ASSERT(idx < cnt);
-					return SoATermRowWriteProxy<U>{pData,		dataSize,		 pEntities, pWorld, id, idxBase + (uint32_t)idx,
-																				 writeIm, singleEntity};
+					return SoATermRowWriteProxy<U>{
+							pData, dataSize, pEntities, pWorld, id, idxBase + (uint32_t)idx, writeIm, singleEntity};
 				}
 
 				GAIA_NODISCARD U operator[](size_t idx) const {
@@ -47838,10 +48002,9 @@ namespace gaia {
 						return SoATermFieldReadProxy<U, Item>{field.pData, nullptr, pWorld, id, cnt};
 					}
 
-					const auto field =
-							SoATermViewSetEntity<U, true>{pEntities, pWorld, id, cnt, singleEntity}.template get<Item>();
-					return SoATermFieldReadProxy<U, Item>{nullptr,	field.pEntities, field.pWorld,
-																								field.id, field.cnt,			 singleEntity};
+					const auto field = SoATermViewSetEntity<U, true>{pEntities, pWorld, id, cnt, singleEntity}.template get<Item>();
+					return SoATermFieldReadProxy<U, Item>{
+							nullptr, field.pEntities, field.pWorld, field.id, field.cnt, singleEntity};
 				}
 
 				template <size_t Item>
@@ -47852,16 +48015,14 @@ namespace gaia {
 					}
 
 					if (writeIm) {
-						const auto field =
-								SoATermViewSetEntity<U, true>{pEntities, pWorld, id, cnt, singleEntity}.template set<Item>();
-						return SoATermFieldWriteProxy<U, Item>{nullptr, field.pEntities, field.pWorld, field.id, field.cnt,
-																									 true,		singleEntity};
+						const auto field = SoATermViewSetEntity<U, true>{pEntities, pWorld, id, cnt, singleEntity}.template set<Item>();
+						return SoATermFieldWriteProxy<U, Item>{
+								nullptr, field.pEntities, field.pWorld, field.id, field.cnt, true, singleEntity};
 					}
 
-					const auto field =
-							SoATermViewSetEntity<U, false>{pEntities, pWorld, id, cnt, singleEntity}.template set<Item>();
-					return SoATermFieldWriteProxy<U, Item>{nullptr,		field.pEntities, field.pWorld, field.id,
-																								 field.cnt, false,					 singleEntity};
+					const auto field = SoATermViewSetEntity<U, false>{pEntities, pWorld, id, cnt, singleEntity}.template set<Item>();
+					return SoATermFieldWriteProxy<U, Item>{
+							nullptr, field.pEntities, field.pWorld, field.id, field.cnt, false, singleEntity};
 				}
 
 				GAIA_NODISCARD constexpr size_t size() const noexcept {
@@ -49267,6 +49428,7 @@ namespace gaia {
 	} // namespace ecs
 } // namespace gaia
 
+
 namespace gaia {
 	namespace ecs {
 		//! \cond INTERNAL
@@ -49288,8 +49450,8 @@ namespace gaia {
 			}
 
 			template <typename T>
-			auto
-			ChunkIterTypedOps::view_any_mapped_impl(const ChunkIterImpl& self, uint32_t termIdx, const IterTermDesc& desc) {
+			auto ChunkIterTypedOps::view_any_mapped_impl(
+					const ChunkIterImpl& self, uint32_t termIdx, const IterTermDesc& desc) {
 				using U = typename actual_type_t<T>::Type;
 
 				if constexpr (mem::is_soa_layout_v<U>) {
@@ -49297,8 +49459,7 @@ namespace gaia {
 					if (compIdx == 0xFF) {
 						const auto* pEntities = self.m_pChunk->entity_view().data() + self.from();
 						GAIA_ASSERT(desc.termId != EntityBad);
-						return SoATermViewGet<U>{nullptr,			0, pEntities,	 const_cast<World*>(self.world()),
-																		 desc.termId, 0, self.size()};
+						return SoATermViewGet<U>{nullptr, 0, pEntities, const_cast<World*>(self.world()), desc.termId, 0, self.size()};
 					}
 
 					GAIA_ASSERT(compIdx < self.m_pChunk->ids_view().size());
@@ -49377,13 +49538,9 @@ namespace gaia {
 
 					const auto compIdx = self.m_pChunk->find_comp_idx(desc.termId);
 					if (compIdx != BadIndex)
-						return SoATermViewGet<U>{self.m_pChunk->comp_ptr(compIdx),
-																		 self.m_pChunk->capacity(),
-																		 nullptr,
-																		 pWorld,
-																		 EntityBad,
-																		 self.from(),
-																		 self.size()};
+						return SoATermViewGet<U>{
+								self.m_pChunk->comp_ptr(compIdx), self.m_pChunk->capacity(), nullptr, pWorld, EntityBad, self.from(),
+								self.size()};
 
 					return SoATermViewGet<U>{
 							nullptr, 0, self.m_pChunk->entity_view().data() + self.from(), pWorld, desc.termId, 0, self.size()};
@@ -49860,6 +50017,9 @@ namespace gaia {
 #include <cstdint>
 #include <type_traits>
 
+
+
+
 #include <cctype>
 #include <cstdarg>
 #include <cstddef>
@@ -49873,7 +50033,11 @@ namespace gaia {
 	#include <thread>
 #endif
 
+
+
+
 #include <cstdint>
+
 
 namespace gaia {
 	namespace ecs {
@@ -49928,6 +50092,7 @@ namespace gaia {
 } // namespace gaia
 
 #include <cstdint>
+
 
 namespace gaia {
 	namespace ecs {
@@ -50047,6 +50212,7 @@ namespace gaia {
 
 #include <cstdint>
 
+
 namespace gaia {
 	namespace ecs {
 		class Archetype;
@@ -50095,6 +50261,9 @@ namespace gaia {
 } // namespace gaia
 
 #include <cstdint>
+
+
+
 
 namespace gaia {
 	namespace ecs {
@@ -50324,7 +50493,9 @@ namespace gaia {
 	} // namespace ecs
 } // namespace gaia
 
+
 #include <cinttypes>
+
 
 #include <cstdarg>
 #include <cstdint>
@@ -50333,8 +50504,18 @@ namespace gaia {
 	#include <atomic>
 #endif
 
+
+
+
+
+
+
+
+
+
 #include <cstdint>
 #include <cstring>
+
 
 //! \cond INTERNAL
 namespace gaia {
@@ -50431,6 +50612,9 @@ namespace gaia {
 #include <cstdint>
 #include <cstdio>
 #include <type_traits>
+
+
+
 
 namespace gaia {
 	namespace ecs {
@@ -51348,15 +51532,16 @@ namespace gaia {
 				//! \param directMask Bitmask of queryIds indices that must match directly without semantic Is traversal
 				//! \return True on the first match, false otherwise.
 				template <typename OpKind>
-				GAIA_NODISCARD inline bool
-				match_res_as(const World& w, const Archetype& archetype, EntitySpan queryIds, uint16_t directMask) {
+				GAIA_NODISCARD inline bool match_res_as(
+						const World& w, const Archetype& archetype, EntitySpan queryIds, uint16_t directMask) {
 					if GAIA_UNLIKELY (directMask != 0) {
 						const auto cnt = (uint32_t)queryIds.size();
 						GAIA_FOR(cnt) {
 							const Entity id = queryIds[i];
 							const bool isDirect = ((directMask >> i) & 1U) != 0U;
-							const bool matched = isDirect ? match_single_id_on_archetype_exact(archetype, id)
-																						: match_res_as<OpOr>(w, archetype, EntitySpan{&id, 1}, 0);
+							const bool matched = isDirect
+																			 ? match_single_id_on_archetype_exact(archetype, id)
+																			 : match_res_as<OpOr>(w, archetype, EntitySpan{&id, 1}, 0);
 							if constexpr (std::is_same_v<OpKind, OpAll>) {
 								if (!matched)
 									return false;
@@ -55870,7 +56055,8 @@ namespace gaia {
 			//! Returns true when this sorted query needs to sort chunks before iteration.
 			//! \return True when sorting is pending or has not run yet.
 			GAIA_NODISCARD bool sort_dirty() const {
-				return (m_plan.ctx.data.flags & QueryCtx::QueryFlags::SortEntities) != 0 || m_state.nonTrivial.sortVersion == 0;
+				return (m_plan.ctx.data.flags & QueryCtx::QueryFlags::SortEntities) != 0 ||
+							 m_state.nonTrivial.sortVersion == 0;
 			}
 
 			//! Returns true when at least one archetype in \a archetypes is present in this query's matched set.
@@ -56700,8 +56886,7 @@ namespace gaia {
 			//! if the result archetype range itself is unchanged.
 			//! \param idxFrom First result-cache archetype index to include.
 			//! \param idxTo One-past-the-end result-cache archetype index to include.
-			//! \param pDataFields Authored query field indices (QueryTerm::fieldIndex) to cache component data pointers for,
-			//! in callback-argument order.
+			//! \param pDataFields Authored query field indices (QueryTerm::fieldIndex) to cache component data pointers for, in callback-argument order.
 			//! \param dataFieldCount Number of valid entries in \a pDataFields. Pass zero to cache only chunks/ranges.
 			void
 			ensure_direct_chunks(uint32_t idxFrom, uint32_t idxTo, const uint32_t* pDataFields, uint32_t dataFieldCount) {
@@ -56795,7 +56980,8 @@ namespace gaia {
 			//! Rebuilds cached inherited-term data pointers for matched archetypes when pending or structurally stale.
 			void ensure_inherited_data() {
 				const auto structuralVersion = world_structural_version(*world());
-				if (!m_state.exec.inheritedDataPending && m_state.exec.inheritedDataStructuralVersion == structuralVersion)
+				if (!m_state.exec.inheritedDataPending &&
+						m_state.exec.inheritedDataStructuralVersion == structuralVersion)
 					return;
 
 				if (!has_inherited_data_payload()) {
@@ -57449,8 +57635,7 @@ namespace gaia {
 			//! Returns a flattened chunk view for a direct-dense result-cache range.
 			//! \param idxFrom First result-cache archetype index to include.
 			//! \param idxTo One-past-the-end result-cache archetype index to include.
-			//! \param pDataFields Authored query field indices (QueryTerm::fieldIndex) to cache component data pointers for,
-			//! in callback-argument order.
+			//! \param pDataFields Authored query field indices (QueryTerm::fieldIndex) to cache component data pointers for, in callback-argument order.
 			//! \param dataFieldCount Number of valid entries in \a pDataFields. Pass zero to cache only chunks/ranges.
 			//! \return Flattened chunk entries for the requested result-cache archetype range.
 			std::span<const DirectChunkEntry>
@@ -58205,7 +58390,8 @@ namespace gaia {
 			//! Invalidates cached sorted queries other than \a skipHandle whose matched archetypes intersect \a archetypes.
 			//! \param skipHandle Handle of the sorted query that updated chunk row order, or invalid for uncached callers.
 			//! \param archetypes Sorted archetypes whose chunk row order changed.
-			void invalidate_conflicting_sorted_queries(QueryHandle skipHandle, std::span<const Archetype* const> archetypes) {
+			void invalidate_conflicting_sorted_queries(
+					QueryHandle skipHandle, std::span<const Archetype* const> archetypes) {
 				if (archetypes.empty() || m_sortedQueries.empty())
 					return;
 				if (m_sortedQueries.size() == 1 && m_sortedQueries[0] == skipHandle)
@@ -58225,8 +58411,7 @@ namespace gaia {
 				}
 			}
 
-			//! Refreshes and invalidates cached queries whose compiled metadata depends on the OnInstantiate policy of \a
-			//! source.
+			//! Refreshes and invalidates cached queries whose compiled metadata depends on the OnInstantiate policy of \a source.
 			//! \param source Component entity, relation entity, or exact pair whose OnInstantiate policy changed.
 			void refresh_queries_for_inherit_policy(Entity source) {
 				if (m_queryArr.empty() || source == EntityBad)
@@ -58842,7 +59027,9 @@ namespace gaia {
 } // namespace gaia
 //! \endcond
 
+
 #include <cstdint>
+
 
 namespace gaia {
 	namespace ecs {
@@ -59568,8 +59755,8 @@ namespace gaia {
 			if (pTokens == nullptr || count == 0)
 				return;
 			const auto& resolved = sched_resolve(sched);
-			const bool useBatch = resolved.submit_n != nullptr && !(resolved.submit_n == &detail::sched_submit_n_def &&
-																															resolved.submit != &detail::sched_submit_def);
+			const bool useBatch = resolved.submit_n != nullptr &&
+														!(resolved.submit_n == &detail::sched_submit_n_def && resolved.submit != &detail::sched_submit_def);
 			if (useBatch) {
 				resolved.submit_n(resolved.pCtx, pTokens, count);
 				return;
@@ -60692,13 +60879,15 @@ namespace gaia {
 					GAIA_NODISCARD bool enter() const {
 						const uint64_t self = exec_thread_token();
 						uint64_t expected = 0;
-						if (owner.compare_exchange_strong(expected, self, std::memory_order_acquire, std::memory_order_relaxed)) {
+						if (owner.compare_exchange_strong(
+										expected, self, std::memory_order_acquire, std::memory_order_relaxed)) {
 							depth = 1;
 							return true;
 						}
 						GAIA_ASSERT2(
-								expected == self, "Query instance cannot be executed concurrently from multiple threads; "
-																	"use a dedicated Query per thread/system or Query::job()/QueryExecType::Parallel");
+								expected == self,
+								"Query instance cannot be executed concurrently from multiple threads; "
+								"use a dedicated Query per thread/system or Query::job()/QueryExecType::Parallel");
 						if (expected != self)
 							return false;
 						++depth;
@@ -60788,7 +60977,8 @@ namespace gaia {
 					if (left == right || left == All || right == All)
 						return true;
 					if constexpr (MatchBases) {
-						if (!left.pair() && !right.pair() && pWorld != nullptr && world_component_ids_alias(*pWorld, {left, right}))
+						if (!left.pair() && !right.pair() && pWorld != nullptr &&
+								world_component_ids_alias(*pWorld, {left, right}))
 							return true;
 					}
 					if constexpr (MatchPairs) {
@@ -60917,8 +61107,7 @@ namespace gaia {
 							continue;
 						// This term's access is already known. Duplicate ids are still checked individually.
 						const auto access = term.access == QueryAccess::Write ? QueryAccess::Write : QueryAccess::Read;
-						if (access_conflicts(
-										access, effective_access<MatchPairs, MatchBases>(ctx.pWorld, rightData, rightAccess, id)))
+						if (access_conflicts(access, effective_access<MatchPairs, MatchBases>(ctx.pWorld, rightData, rightAccess, id)))
 							return true;
 					}
 
@@ -61481,24 +61670,26 @@ namespace gaia {
 				//! \param reqSide Query carrying positive fragmenting requirements.
 				//! \param forbidSide Query carrying exclusions.
 				//! \return True when no archetype can satisfy both term sets simultaneously.
-				GAIA_NODISCARD static bool
-				has_disjoint_all_not_pair(const World& world, const QueryCtx::Data& reqSide, const QueryCtx::Data& forbidSide) {
+				GAIA_NODISCARD static bool has_disjoint_all_not_pair(
+						const World& world, const QueryCtx::Data& reqSide, const QueryCtx::Data& forbidSide) {
 					const auto reqTerms = reqSide.terms_view();
 					const auto forbidTerms = forbidSide.terms_view();
 					for (const auto& req: reqTerms) {
-						if (req.op != QueryOpKind::All || req.src != EntityBad || req.entTrav != EntityBad || req.id == EntityBad ||
-								req.id == All || is_wildcard(req.id) || is_variable(req.id) || term_has_variables(req) ||
-								is_non_fragmenting_direct_term(world, req))
+						if (req.op != QueryOpKind::All || req.src != EntityBad || req.entTrav != EntityBad ||
+								req.id == EntityBad || req.id == All || is_wildcard(req.id) || is_variable(req.id) ||
+								term_has_variables(req) || is_non_fragmenting_direct_term(world, req))
 							continue;
 
 						for (const auto& forbid: forbidTerms) {
 							if (forbid.op != QueryOpKind::Not || forbid.src != EntityBad || forbid.entTrav != EntityBad ||
-									forbid.id == EntityBad || forbid.matchKind != QueryMatchKind::Semantic || term_has_variables(forbid))
+									forbid.id == EntityBad || forbid.matchKind != QueryMatchKind::Semantic ||
+									term_has_variables(forbid))
 								continue;
 
 							if (forbid.id == req.id)
 								return true;
-							if (req.id.pair() && forbid.id.pair() && (forbid.id.id() == All.id() || forbid.id.id() == req.id.id()) &&
+							if (req.id.pair() && forbid.id.pair() &&
+									(forbid.id.id() == All.id() || forbid.id.id() == req.id.id()) &&
 									(forbid.id.gen() == All.id() || forbid.id.gen() == req.id.gen()))
 								return true;
 						}
@@ -61517,11 +61708,11 @@ namespace gaia {
 							((left.flags & QueryCtx::QueryFlags::MatchPrefab) == 0 && has_self_all_term(right, Prefab)))
 						return true;
 
-					return has_disjoint_all_not_pair(world, left, right) || has_disjoint_all_not_pair(world, right, left);
+					return has_disjoint_all_not_pair(world, left, right) ||
+								 has_disjoint_all_not_pair(world, right, left);
 				}
 
-				//! Returns whether either query's in-place chunk sorting conflicts with the other on possibly shared
-				//! archetypes.
+				//! Returns whether either query's in-place chunk sorting conflicts with the other on possibly shared archetypes.
 				//! \param ctx Conflict check context.
 				//! \return True when sorting mutates chunk row order on potentially shared archetypes.
 				GAIA_NODISCARD static bool sort_by_conflicts(const QueryConflictCtx& ctx) {
@@ -62673,7 +62864,8 @@ namespace gaia {
 				//! \see run_query_func(World*, Func, ChunkBatch&)
 				template <typename Func, typename TMode>
 				static void run_query_func(
-						World* pWorld, Func func, std::span<ChunkBatch> batches, const ParallelBatchExecState* pExec = nullptr) {
+						World* pWorld, Func func, std::span<ChunkBatch> batches,
+						const ParallelBatchExecState* pExec = nullptr) {
 					GAIA_PROF_SCOPE(query::run_query_func);
 
 					const auto chunkCnt = (uint32_t)batches.size();
@@ -62937,8 +63129,7 @@ namespace gaia {
 					auto* pWorld = m_storage.world();
 					lock(*pWorld);
 
-					auto* pCtx =
-							new QueryJobCtx<Func, TMode>{this, pWorld, {}, GAIA_MOV(func), {}, {}, {}, &queryInfo.ctx().data};
+					auto* pCtx = new QueryJobCtx<Func, TMode>{this, pWorld, {}, GAIA_MOV(func), {}, {}, {}, &queryInfo.ctx().data};
 					pCtx->batches.resize(m_batches.size());
 
 					// Materialize field mappings on the coordinator, never through fetch() on a worker.
@@ -63176,8 +63367,7 @@ namespace gaia {
 											continue;
 									}
 
-									chunkBatches.push_back(
-											{pArchetype, pChunk, indicesView.data(), inheritedDataView, groupId, from, to});
+									chunkBatches.push_back({pArchetype, pChunk, indicesView.data(), inheritedDataView, groupId, from, to});
 								}
 
 								if GAIA_UNLIKELY (chunkBatches.size() == chunkBatches.max_size()) {
@@ -63392,8 +63582,7 @@ namespace gaia {
 											continue;
 									}
 
-									chunkBatches.push_back(
-											{pArchetype, pChunk, indicesView.data(), inheritedDataView, groupId, from, to});
+									chunkBatches.push_back({pArchetype, pChunk, indicesView.data(), inheritedDataView, groupId, from, to});
 								}
 
 								if GAIA_UNLIKELY (chunkBatches.size() == chunkBatches.max_size()) {
@@ -63737,7 +63926,8 @@ namespace gaia {
 						auto lease = detail::exec_worker_acquire(*pWld, *c.pPool, sched_worker_idx(*c.pSched));
 						const ParallelBatchExecState execState{lease.pCtx, c.orderHi, idxStart};
 						run_query_func_runtime(
-								pWld, *c.pFunc, std::span(&c.pSelf->m_batches[idxStart], idxEnd - idxStart), c.constraints, &execState);
+								pWld, *c.pFunc, std::span(&c.pSelf->m_batches[idxStart], idxEnd - idxStart), c.constraints,
+								&execState);
 						detail::exec_worker_release(lease);
 					};
 
@@ -65122,8 +65312,9 @@ namespace gaia {
 							singleAllIsSemanticIs ? pair_tgt(world, evalPlan.pSingleAllTerm->id) : EntityBad;
 					const bool singleAllCanCacheByArchetype =
 							evalPlan.pSingleAllTerm != nullptr &&
-							(singleAllIsSemanticIs || (uses_inherited_id_matching(world, *evalPlan.pSingleAllTerm) &&
-																				 !is_non_fragmenting_direct_term(world, *evalPlan.pSingleAllTerm)));
+							(singleAllIsSemanticIs ||
+							 (uses_inherited_id_matching(world, *evalPlan.pSingleAllTerm) &&
+								!is_non_fragmenting_direct_term(world, *evalPlan.pSingleAllTerm)));
 					if (evalPlan.pSingleAllTerm != nullptr && uses_non_direct_is_matching(*pSeedTerm) &&
 							(singleAllIsSemanticIs ||
 							 (!evalPlan.pSingleAllTerm->id.pair() && uses_inherited_id_matching(world, *evalPlan.pSingleAllTerm)))) {
@@ -67202,9 +67393,8 @@ namespace gaia {
 					if constexpr (detail::is_query_iter_callback_v<Func>) {
 						each(GAIA_MOV(func), desc.execType, desc.constraints);
 					} else {
-						GAIA_ASSERT(
-								desc.constraints == Constraints::EnabledOnly &&
-								"Typed Query::each(func, QueryExecDesc) currently supports Constraints::EnabledOnly");
+						GAIA_ASSERT(desc.constraints == Constraints::EnabledOnly &&
+												"Typed Query::each(func, QueryExecDesc) currently supports Constraints::EnabledOnly");
 						each(GAIA_MOV(func), desc.execType);
 					}
 				}
@@ -67949,6 +68139,7 @@ namespace gaia {
 	} // namespace ecs
 } // namespace gaia
 
+
 namespace gaia {
 	namespace ecs {
 		namespace detail {
@@ -68088,6 +68279,7 @@ namespace gaia {
 		} // namespace detail
 	} // namespace ecs
 } // namespace gaia
+
 
 namespace gaia {
 	namespace ecs {
@@ -68238,8 +68430,8 @@ namespace gaia {
 		}
 
 		template <typename Func, typename... T>
-		inline void
-		invoke_typed_query_args_by_id_erased(World& world, Entity entity, const TypedQueryExecState& state, void* pFunc) {
+		inline void invoke_typed_query_args_by_id_erased(
+				World& world, Entity entity, const TypedQueryExecState& state, void* pFunc) {
 			auto& func = *static_cast<Func*>(pFunc);
 			invoke_typed_query_args_by_id<T...>(world, entity, state, func, std::index_sequence_for<T...>{});
 		}
@@ -68554,7 +68746,8 @@ namespace gaia {
 				const bool* pRowWriteFlags = nullptr;
 				if (state.hasFixedSrcTerms) {
 					GAIA_FOR(state.argCount) {
-						nonSrcWrites[i] = state.writeFlags[i] && state.argIds[i] != EntityBad && state.srcEntities[i] == EntityBad;
+						nonSrcWrites[i] =
+								state.writeFlags[i] && state.argIds[i] != EntityBad && state.srcEntities[i] == EntityBad;
 					}
 					pRowWriteFlags = nonSrcWrites;
 				}
@@ -68729,7 +68922,8 @@ namespace gaia {
 				}
 			}
 
-			inline void finish_fixed_src_writes(World& world, const TypedQueryExecState& state, bool* pNonSrcWriteFlags) {
+			inline void finish_fixed_src_writes(
+					World& world, const TypedQueryExecState& state, bool* pNonSrcWriteFlags) {
 				Entity finishedTerms[MAX_ITEMS_IN_QUERY]{};
 				Entity finishedTargets[MAX_ITEMS_IN_QUERY]{};
 				uint32_t finishedCnt = 0;
@@ -70500,9 +70694,10 @@ namespace gaia {
 
 				using InputArgs = decltype(core::func_args(&Func::operator()));
 				GAIA_ASSERT(typed_query_args_match_query(queryInfo, InputArgs{}));
-				const bool canWalkTyped = can_use_direct_target_eval(queryInfo) ||
-																	((queryInfo.ctx().data.flags & QueryCtx::QueryFlags::HasVariableTerms) == 0 &&
-																	 !queryInfo.ctx().data.deps.has_dep_flag(QueryCtx::DependencyHasTraversalTerms));
+				const bool canWalkTyped =
+						can_use_direct_target_eval(queryInfo) ||
+						((queryInfo.ctx().data.flags & QueryCtx::QueryFlags::HasVariableTerms) == 0 &&
+						 !queryInfo.ctx().data.deps.has_dep_flag(QueryCtx::DependencyHasTraversalTerms));
 				GAIA_ASSERT(canWalkTyped);
 				if (!canWalkTyped)
 					return;
@@ -70526,8 +70721,7 @@ namespace gaia {
 				using ContainerItemType = typename ContainerOut::value_type;
 				auto& world = *queryInfo.world();
 				const auto meta = typed_query_arg_meta<ContainerItemType>(world);
-				const auto srcEntity =
-						meta.isEntity ? EntityBad : ChunkIterImpl::resolve_fixed_term_src(queryInfo.ctx().data, meta.termId);
+				const auto srcEntity = meta.isEntity ? EntityBad : ChunkIterImpl::resolve_fixed_term_src(queryInfo.ctx().data, meta.termId);
 
 				if constexpr (!UseFilters) {
 					if (m_groupIdSet == 0 && can_use_direct_entity_seed_eval(queryInfo)) {
@@ -70552,10 +70746,10 @@ namespace gaia {
 				Iter it;
 				it.init_query_state(queryInfo.world(), constraints, false);
 				it.set_query_access(&queryInfo.ctx().data);
-				const bool canUseDirectChunkEval = !UseFilters && srcEntity == EntityBad &&
-																					 !queryInfo.has_entity_filter_terms() &&
-																					 can_use_direct_chunk_term_eval_descs(world, queryInfo, &desc, 1) &&
-																					 can_use_direct_chunk_iteration_fastpath(queryInfo);
+				const bool canUseDirectChunkEval =
+						!UseFilters && srcEntity == EntityBad && !queryInfo.has_entity_filter_terms() &&
+						can_use_direct_chunk_term_eval_descs(world, queryInfo, &desc, 1) &&
+						can_use_direct_chunk_iteration_fastpath(queryInfo);
 				const auto cacheView = queryInfo.cache_archetype_view();
 				const bool needsBarrierCache = needs_depth_order_hierarchy_barrier_cache(queryInfo, constraints);
 				const bool hasSortedArrayPayload = queryInfo.has_sorted_payload() || needsBarrierCache;
@@ -70982,6 +71176,9 @@ namespace gaia {
 } // namespace gaia
 #endif
 
+
+
+
 #if GAIA_OBSERVERS_ENABLED
 namespace gaia {
 	namespace ecs {
@@ -71376,7 +71573,8 @@ namespace gaia {
 				//! \param world World owning inheritance metadata.
 				//! \param obs Observer runtime data to inspect.
 				//! \return True when semantic `Is` membership checks are needed for \a obs.
-				GAIA_NODISCARD static bool obs_uses_semantic_is_or_inherit(const World& world, const ObserverRuntimeData& obs);
+				GAIA_NODISCARD static bool
+				obs_uses_semantic_is_or_inherit(const World& world, const ObserverRuntimeData& obs);
 
 				//! Returns whether \a entity satisfies \a desc using only direct ids and `Is` edges absent from \a excludedIds.
 				//! \param world World owning entity and inheritance state.
@@ -71387,8 +71585,7 @@ namespace gaia {
 				GAIA_NODISCARD static bool entity_has_term_without_ids(
 						const World& world, Entity entity, const TermMatchDesc& desc, EntitySpan excludedIds);
 
-				//! Filters \a targets to entities whose membership in \a input.obs actually transitioned across \a
-				//! input.excludedIds.
+				//! Filters \a targets to entities whose membership in \a input.obs actually transitioned across \a input.excludedIds.
 				//! \param input World, observer, and mutated id context.
 				//! \param targets Candidate targets supplied to direct dispatch.
 				//! \param outTargets Receives targets that actually transitioned.
@@ -72016,6 +72213,7 @@ namespace gaia {
 } // namespace gaia
 #endif
 
+
 //! \cond INTERNAL
 namespace gaia {
 	namespace ecs {
@@ -72183,6 +72381,9 @@ namespace gaia {
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
+
+
+
 
 //! \cond INTERNAL
 namespace gaia {
@@ -72741,6 +72942,7 @@ namespace gaia {
 } // namespace gaia
 //! \endcond
 
+
 #if GAIA_SYSTEMS_ENABLED
 namespace gaia {
 	namespace ecs {
@@ -72884,6 +73086,7 @@ namespace gaia {
 #endif
 
 #include <cstdint>
+
 
 namespace gaia {
 	namespace ecs {
@@ -73163,8 +73366,8 @@ namespace gaia {
 			friend void world_finish_sparse_chunk_write(World& world, Chunk& chunk, Entity term, SparseChunkWriteRange range);
 			friend bool
 			world_chunk_inherited_term_changed(const World& world, const Chunk& chunk, Entity term, uint32_t queryVersion);
-			friend Entity
-			world_resolve_dynamic_term_src(const World& world, const QueryCtx::Data& data, const DynamicSrcResolveKey& key);
+			friend Entity world_resolve_dynamic_term_src(
+					const World& world, const QueryCtx::Data& data, const DynamicSrcResolveKey& key);
 
 			ser::bin_stream m_stream;
 			ser::serializer m_serializer{};
@@ -74980,8 +75183,8 @@ namespace gaia {
 			//! \param initPayload Callable inserting and initializing the sparse payload.
 			//! \return True when the component was added. False when rejected by policy checks.
 			template <typename InitPayloadFunc>
-			bool
-			add_sparse_component_inter(Entity entity, Entity object, SparseStorageMode mode, InitPayloadFunc&& initPayload) {
+			bool add_sparse_component_inter(
+					Entity entity, Entity object, SparseStorageMode mode, InitPayloadFunc&& initPayload) {
 				GAIA_ASSERT(mode != SparseStorageMode::None);
 
 				if (!object.pair() && mode == SparseStorageMode::NonFragmenting) {
@@ -76166,8 +76369,7 @@ namespace gaia {
 						return {};
 
 					if (!has_nonfragmenting_adds()) {
-						auto ctx =
-								m_world.m_observers.prepare_diff(m_world, ObserverEvent::OnAdd, addedIds, EntitySpan{&m_entity, 1});
+						auto ctx = m_world.m_observers.prepare_diff(m_world, ObserverEvent::OnAdd, addedIds, EntitySpan{&m_entity, 1});
 						deduplicate_diff_context(ctx, tl_add_relation_diff_contexts);
 						return ctx;
 					}
@@ -76221,7 +76423,8 @@ namespace gaia {
 					}
 					if (m_pArchetype->has(id))
 						return true;
-					return m_world.component_is_non_fragmenting(id) && m_world.has_direct_sparse_component_inter(m_entity, id);
+					return m_world.component_is_non_fragmenting(id) &&
+								 m_world.has_direct_sparse_component_inter(m_entity, id);
 				}
 
 				//! Verifies that \a candidate does not conflict via CantCombine with any pending id or batch peer.
@@ -76253,8 +76456,8 @@ namespace gaia {
 				//! \param relationPath Selected storage path for \a pair.
 				//! \param outDisplacedPair Set to the existing pair to displace when one exists, or EntityBad.
 				//! \return True when the exclusive pair can be attached. False on violation.
-				GAIA_NODISCARD bool
-				validate_exclusive_pair_add(Entity pair, RelationMutationPath relationPath, Entity& outDisplacedPair) const {
+				GAIA_NODISCARD bool validate_exclusive_pair_add(
+						Entity pair, RelationMutationPath relationPath, Entity& outDisplacedPair) const {
 					outDisplacedPair = EntityBad;
 					if (!pair.pair() || relationPath == RelationMutationPath::NonFragmentingExclusive)
 						return true;
@@ -76292,8 +76495,9 @@ namespace gaia {
 							if (!can_del(oldPair)) {
 #if GAIA_ASSERT_ENABLED
 								GAIA_ASSERT2(
-										false, "Trying to replace an exclusive relationship but the entity which is getting removed has "
-													 "dependencies.");
+										false,
+										"Trying to replace an exclusive relationship but the entity which is getting removed has "
+										"dependencies.");
 								print_archetype_entities(m_world, *m_pArchetype, oldPair, true);
 #endif
 								return false;
@@ -77213,10 +77417,10 @@ namespace gaia {
 							handle_DependsOn(entity, false);
 #if GAIA_OBSERVERS_ENABLED
 							const bool hasOnDel = m_world.m_observers.has_on_del_observers();
-							auto delDiffCtx =
-									hasOnDel ? m_world.m_observers.prepare_diff(
-																 m_world, ObserverEvent::OnDel, EntitySpan{&entity, 1}, EntitySpan{&m_entity, 1})
-													 : ObserverRegistry::DiffDispatchCtx{};
+							auto delDiffCtx = hasOnDel ? m_world.m_observers.prepare_diff(
+																							 m_world, ObserverEvent::OnDel, EntitySpan{&entity, 1},
+																							 EntitySpan{&m_entity, 1})
+																				 : ObserverRegistry::DiffDispatchCtx{};
 #endif
 							// Notify hooks and observers before removing the payload so OnDel callbacks can still read it.
 							m_world.notify_inherited_del_dependents(m_entity, entity);
@@ -81236,9 +81440,9 @@ namespace gaia {
 						EntityBuilder::set_flag(fetch(entity).flags, EntityContainerFlags::IsSingleton, false);
 #if GAIA_OBSERVERS_ENABLED
 					const bool hasOnDel = m_observers.has_on_del_observers();
-					auto delDiffCtx = hasOnDel ? m_observers.prepare_diff(
-																					 *this, ObserverEvent::OnDel, EntitySpan{&object, 1}, EntitySpan{&entity, 1})
-																		 : ObserverRegistry::DiffDispatchCtx{};
+					auto delDiffCtx =
+							hasOnDel ? m_observers.prepare_diff(*this, ObserverEvent::OnDel, EntitySpan{&object, 1}, EntitySpan{&entity, 1})
+											 : ObserverRegistry::DiffDispatchCtx{};
 #endif
 					notify_inherited_del_dependents(entity, object);
 					notify_del_single(entity, object);
@@ -84639,11 +84843,7 @@ namespace gaia {
 				if (allowSemanticIs) {
 					bool handled = false;
 					const bool completed = try_each_semantic_term_entity(
-							term,
-							[&](Entity entity) {
-								return func(ctx, entity);
-							},
-							handled);
+							term, [&](Entity entity) { return func(ctx, entity); }, handled);
 					if (handled)
 						return completed;
 				}
@@ -87118,8 +87318,9 @@ namespace gaia {
 
 						const bool preserveMerge = currLastCoreComponentId > lastCoreComponentId && !pArchetype->empty();
 						uint32_t savedListIdx = BadIndex;
-						const bool archLoaded = preserveMerge ? load_archetype_preserving_core(*pArchetype, s, header, savedListIdx)
-																									: pArchetype->load(s, savedListIdx);
+						const bool archLoaded = preserveMerge
+																				? load_archetype_preserving_core(*pArchetype, s, header, savedListIdx)
+																				: pArchetype->load(s, savedListIdx);
 						if (!archLoaded)
 							return failLoad();
 
@@ -89808,8 +90009,7 @@ namespace gaia {
 			//! \param archetype Archetype to inspect.
 			//! \param base Component id being removed or reduced.
 			//! \return True when \a archetype holds a derived column mapping to \a base.
-			GAIA_NODISCARD GAIA_FORCEINLINE bool
-			archetype_has_derived_provider(const Archetype& archetype, Entity base) const {
+			GAIA_NODISCARD GAIA_FORCEINLINE bool archetype_has_derived_provider(const Archetype& archetype, Entity base) const {
 				if GAIA_LIKELY (m_componentBases.empty() || base.pair())
 					return false;
 				return archetype_has_derived_provider_inter(archetype, base);
@@ -90480,8 +90680,7 @@ namespace gaia {
 						continue;
 
 					for (auto id: pArchetype->ids_view()) {
-						const bool matches =
-								entity.pair() ? (id.pair() && pair_matches_removal_selector(id, entity)) : (id == entity);
+						const bool matches = entity.pair() ? (id.pair() && pair_matches_removal_selector(id, entity)) : (id == entity);
 						if (!matches)
 							continue;
 
@@ -91606,8 +91805,8 @@ namespace gaia {
 			//! \param serId Query serialization id
 			//! \return Serialization buffer associated with \a serId.
 			QuerySerBuffer& query_buffer(QueryId& serId) {
-				const bool useFrozenStore = !frozen_query_ser_store_destroyed() &&
-																		((serId == QueryIdBad) ? m_frozen : ((serId & FrozenQuerySerBit) != 0));
+				const bool useFrozenStore =
+						!frozen_query_ser_store_destroyed() && ((serId == QueryIdBad) ? m_frozen : ((serId & FrozenQuerySerBit) != 0));
 				if GAIA_UNLIKELY (useFrozenStore) {
 					auto& store = frozen_query_ser_store();
 					if GAIA_UNLIKELY (serId == QueryIdBad) {
@@ -91733,7 +91932,8 @@ namespace gaia {
 			//! Invalidates cached sorted queries other than \a skipHandle whose matched archetypes intersect \a archetypes.
 			//! \param skipHandle Handle of the sorted query that updated chunk row order, or invalid for uncached callers.
 			//! \param archetypes Sorted archetypes whose chunk row order changed.
-			void invalidate_conflicting_sorted_queries(QueryHandle skipHandle, std::span<const Archetype* const> archetypes) {
+			void invalidate_conflicting_sorted_queries(
+					QueryHandle skipHandle, std::span<const Archetype* const> archetypes) {
 				m_queryCache.invalidate_conflicting_sorted_queries(skipHandle, archetypes);
 			}
 
@@ -92121,6 +92321,7 @@ namespace gaia {
 	} // namespace ecs
 } // namespace gaia
 
+
 namespace gaia {
 	namespace ecs {
 		// Component API
@@ -92352,7 +92553,7 @@ namespace gaia {
 	} // namespace ecs
 } // namespace gaia
 #if GAIA_OBSERVERS_ENABLED
-	#if GAIA_OBSERVERS_ENABLED
+#if GAIA_OBSERVERS_ENABLED
 namespace gaia {
 	namespace ecs {
 		inline void ObserverRegistry::DiffDispatcher::collect_query_matches(
@@ -93514,7 +93715,8 @@ namespace gaia {
 			}
 		}
 
-		inline void ObserverRegistry::remove_observer_indices(World& world, Entity observer, ObserverRuntimeData& obsData) {
+		inline void
+		ObserverRegistry::remove_observer_indices(World& world, Entity observer, ObserverRuntimeData& obsData) {
 			bool touchedSetMap = false;
 
 			auto remove_from_bucket = [&](auto& map, Entity key, bool isDirectMap, bool isSetMap) {
@@ -94109,10 +94311,12 @@ namespace gaia {
 		}
 	} // namespace ecs
 } // namespace gaia
-	#endif
+#endif
 #endif
 
+
 #include <cinttypes>
+
 
 #if GAIA_OBSERVERS_ENABLED
 namespace gaia {
@@ -94206,9 +94410,10 @@ namespace gaia {
 
 			const bool validateTargets = mode != ObserverExecMode::PreMatched;
 			const bool matchesPrefabEntities = validateTargets && queryInfo.matches_prefab_entities();
-			const bool canCacheArchetypeMatch = validateTargets && !queryInfo.has_entity_filter_terms() &&
-																					!queryInfo.ctx().data.deps.has_dep_flag(QueryCtx::DependencyHasSourceTerms) &&
-																					!queryInfo.ctx().data.deps.has_dep_flag(QueryCtx::DependencyHasVariableTerms);
+			const bool canCacheArchetypeMatch =
+					validateTargets && !queryInfo.has_entity_filter_terms() &&
+					!queryInfo.ctx().data.deps.has_dep_flag(QueryCtx::DependencyHasSourceTerms) &&
+					!queryInfo.ctx().data.deps.has_dep_flag(QueryCtx::DependencyHasVariableTerms);
 
 			const Archetype* pCachedMatchArchetype = nullptr;
 			ArchetypeId cachedMatchArchetypeId = ArchetypeIdBad;
@@ -94287,8 +94492,7 @@ namespace gaia {
 				const auto preRow = ec.row;
 				iter.set_archetype(ec.pArchetype);
 				iter.set_chunk(pPreChunk, preRow, (uint16_t)(preRow + 1));
-				if GAIA_UNLIKELY (
-						allowDeleteRequested && (preRow >= pPreChunk->size() || pPreChunk->entity_view()[preRow] != e))
+				if GAIA_UNLIKELY (allowDeleteRequested && (preRow >= pPreChunk->size() || pPreChunk->entity_view()[preRow] != e))
 					iter.set_single_entity_override(e);
 				iter.set_comp_indices(cachedIndices);
 				iter.set_term_ids(termIds.data());
@@ -94320,7 +94524,8 @@ namespace gaia {
 				GAIA_EACH(targets) {
 					if (i > 0) {
 						const auto* pObsEc = pWorld->try_live_record(obsEntity);
-						if (pObsEc == nullptr || !pWorld->enabled(*pObsEc) || pWorld->observers().data_try(obsEntity) == nullptr)
+						if (pObsEc == nullptr || !pWorld->enabled(*pObsEc) ||
+								pWorld->observers().data_try(obsEntity) == nullptr)
 							break;
 					}
 					exec_one(targets[i], false);
@@ -94338,7 +94543,8 @@ namespace gaia {
 				GAIA_EACH(targetSnapshot) {
 					if (i > 0) {
 						const auto* pObsEc = pWorld->try_live_record(obsEntity);
-						if (pObsEc == nullptr || !pWorld->enabled(*pObsEc) || pWorld->observers().data_try(obsEntity) == nullptr)
+						if (pObsEc == nullptr || !pWorld->enabled(*pObsEc) ||
+								pWorld->observers().data_try(obsEntity) == nullptr)
 							break;
 					}
 					exec_one(targetSnapshot[i].entity, targetSnapshot[i].allowDeleteRequested);
@@ -94893,7 +95099,9 @@ namespace gaia {
 	} // namespace ecs
 } // namespace gaia
 
-	#if GAIA_OBSERVERS_ENABLED
+
+
+#if GAIA_OBSERVERS_ENABLED
 namespace gaia {
 	namespace ecs {
 		template <typename T>
@@ -94980,10 +95188,10 @@ namespace gaia {
 			const auto runMappedChunk = detail::typed_run_mapped_chunk_ptr<Func>(InputArgs{});
 			const auto invokeInherited = typed_invoke_inherited_ptr<Func>(InputArgs{});
 
-		#if GAIA_ASSERT_ENABLED
+	#if GAIA_ASSERT_ENABLED
 			ctx.query.match_all(queryInfo);
 			GAIA_ASSERT(typed_query_args_match_query(queryInfo, InputArgs{}));
-		#endif
+	#endif
 
 			ctx.on_each_func = [e = m_entity, func, execState, runDirectChunk, runMappedChunk,
 													invokeInherited](Iter& it) mutable {
@@ -95017,11 +95225,12 @@ namespace gaia {
 		}
 	} // namespace ecs
 } // namespace gaia
-	#endif
+#endif
 
 #endif
 
 #include <cinttypes>
+
 
 #if GAIA_SYSTEMS_ENABLED
 namespace gaia {
@@ -95065,7 +95274,8 @@ namespace gaia {
 			}
 
 			System_(System_&& other) noexcept(std::is_nothrow_move_constructible_v<Query>):
-					entity(other.entity), query(GAIA_MOV(other.query)), execType(other.execType), jobHandle(other.jobHandle) {
+					entity(other.entity), query(GAIA_MOV(other.query)), execType(other.execType),
+					jobHandle(other.jobHandle) {
 				other.entity = EntityBad;
 				other.execType = QueryExecType::Default;
 				other.jobHandle = mt::JobNull;
@@ -95829,7 +96039,9 @@ namespace gaia {
 	} // namespace ecs
 } // namespace gaia
 
-	#if GAIA_SYSTEMS_ENABLED
+
+
+#if GAIA_SYSTEMS_ENABLED
 namespace gaia {
 	namespace ecs {
 		//! Adds a typed required term to the underlying system query.
@@ -95991,9 +96203,9 @@ namespace gaia {
 
 			const auto argCount = init_typed_query_arg_metas(metas, m_world, InputArgs{});
 			const auto execState = detail::build_typed_query_exec_state(m_world, queryInfo, metas, argCount);
-		#if GAIA_ASSERT_ENABLED
+#if GAIA_ASSERT_ENABLED
 			GAIA_ASSERT(typed_query_args_match_query(queryInfo, InputArgs{}));
-		#endif
+#endif
 			const auto runSparsePlan = detail::typed_run_sparse_plan_ptr<Func>(InputArgs{});
 			const auto runDirectFastChunk = detail::typed_run_direct_fast_chunk_ptr<Func>(InputArgs{});
 			const auto runDirectChunk = detail::typed_run_direct_chunk_ptr<Func>(InputArgs{});
@@ -96069,7 +96281,7 @@ namespace gaia {
 		}
 	} // namespace ecs
 } // namespace gaia
-	#endif
+#endif
 #else
 namespace gaia {
 	namespace ecs {
@@ -96472,10 +96684,12 @@ namespace gaia {
 
 #if GAIA_JSON_ENABLED
 
-	#if GAIA_JSON_ENABLED
 
-		#include <cstdio>
-		#include <cstring>
+#if GAIA_JSON_ENABLED
+
+	#include <cstdio>
+	#include <cstring>
+
 
 namespace gaia {
 	namespace ecs {
@@ -97539,7 +97753,8 @@ namespace gaia {
 				if (ctx.reader.eof() || ctx.reader.peek() != '[') {
 					ctx.ok = false;
 					warn_runtime_json(
-							ctx.diagnostics, ser::JsonDiagReason::InvalidJson, path, "Runtime vector payload must be a JSON array.");
+							ctx.diagnostics, ser::JsonDiagReason::InvalidJson, path,
+							"Runtime vector payload must be a JSON array.");
 					return false;
 				}
 
@@ -98103,30 +98318,30 @@ namespace gaia {
 				writer.end_object();
 			};
 
-			auto write_sparse_component_value = [&](Entity owner, const SparseComponentStoreErased* pStore,
-																							const ComponentCacheItem& item) {
-				if (item.comp.size() == 0) {
-					writer.value_bool(true);
-					return;
-				}
+			auto write_sparse_component_value =
+					[&](Entity owner, const SparseComponentStoreErased* pStore, const ComponentCacheItem& item) {
+						if (item.comp.size() == 0) {
+							writer.value_bool(true);
+							return;
+						}
 
-				const auto* pData = pStore != nullptr ? (const uint8_t*)pStore->func_get(pStore->pStore, owner) : nullptr;
-				GAIA_ASSERT(pData != nullptr);
-				if (pData == nullptr) {
-					writer.value_null();
-					ok = false;
-					return;
-				}
+						const auto* pData = pStore != nullptr ? (const uint8_t*)pStore->func_get(pStore->pStore, owner) : nullptr;
+						GAIA_ASSERT(pData != nullptr);
+						if (pData == nullptr) {
+							writer.value_null();
+							ok = false;
+							return;
+						}
 
-				if (item.field_count() != 0 || detail::runtime_json_is_direct_value(item))
-					ok = ecs::component_to_json(item, pData, writer, policy) && ok;
-				else if (allowRawFallback)
-					write_raw_component(item, pData, 0, 1, 1);
-				else {
-					writer.value_null();
-					ok = false;
-				}
-			};
+						if (item.field_count() != 0 || detail::runtime_json_is_direct_value(item))
+							ok = ecs::component_to_json(item, pData, writer, policy) && ok;
+						else if (allowRawFallback)
+							write_raw_component(item, pData, 0, 1, 1);
+						else {
+							writer.value_null();
+							ok = false;
+						}
+					};
 
 			struct ArchColJsonMeta {
 				const ComponentCacheItem* pItem = nullptr;
@@ -98345,8 +98560,7 @@ namespace gaia {
 										const auto sparseIt = nonFragmentingSparseByOwner.find(EntityLookupKey(entity));
 										if (sparseIt != nonFragmentingSparseByOwner.end()) {
 											for (auto component: sparseIt->second) {
-												// Non-exclusive Sparse + DontFragment pairs also live on the entity's archetype, so avoid
-												// duplicates.
+												// Non-exclusive Sparse + DontFragment pairs also live on the entity's archetype, so avoid duplicates.
 												if (pArchetype->has(component))
 													continue;
 
@@ -98538,9 +98752,8 @@ namespace gaia {
 
 				const auto itemName = pItem != nullptr ? comp_cache().symbol_name(*pItem) : util::str_view{};
 				const bool itemIsInternal = ComponentCache::is_internal_symbol(itemName);
-				const auto relationName = componentEntityUsable && componentEntity.pair()
-																			? symbol(pair_rel(*this, componentEntity))
-																			: util::str_view{};
+				const auto relationName =
+						componentEntityUsable && componentEntity.pair() ? symbol(pair_rel(*this, componentEntity)) : util::str_view{};
 				const bool relationIsInternal = ComponentCache::is_internal_symbol(relationName);
 
 				entry.component = componentEntity;
@@ -98741,8 +98954,8 @@ namespace gaia {
 								}
 							}
 
-							const ComponentApplyInput applyInput{state.entity,			resolved.component, *resolved.pItem,
-																									 resolved.isSparse, compName,						reader};
+							const ComponentApplyInput applyInput{
+									state.entity, resolved.component, *resolved.pItem, resolved.isSparse, compName, reader};
 							if (!parse_and_apply_component_value(applyInput))
 								return false;
 						}
@@ -98928,12 +99141,12 @@ namespace gaia {
 	} // namespace ecs
 } // namespace gaia
 
-	#endif
+#endif
 
-	#if GAIA_JSON_ENABLED
+#if GAIA_JSON_ENABLED
 
-		#include <cstdint>
-		#include <cstring>
+	#include <cstdint>
+	#include <cstring>
 
 namespace gaia {
 	namespace ecs {
@@ -99048,7 +99261,8 @@ namespace gaia {
 						++end;
 
 					util::str_view token;
-					if (!runtime_patch_decode_token(ser::json_str_view(pointer.data() + pos, end - pos), decodedToken, token) ||
+					if (!runtime_patch_decode_token(
+									ser::json_str_view(pointer.data() + pos, end - pos), decodedToken, token) ||
 							token.empty())
 						return fail(ser::JsonDiagReason::InvalidPatchPath, "Component path contains an invalid token.");
 
@@ -99242,12 +99456,13 @@ namespace gaia {
 	} // namespace ecs
 } // namespace gaia
 
-	#endif
+#endif
 
-	#if GAIA_JSON_ENABLED
 
-		#include <cstdio>
-		#include <cstring>
+#if GAIA_JSON_ENABLED
+
+	#include <cstdio>
+	#include <cstring>
 
 namespace gaia {
 	namespace ecs {
@@ -99681,7 +99896,7 @@ namespace gaia {
 	} // namespace ecs
 } // namespace gaia
 
-	#endif
+#endif
 #endif
 
 #if GAIA_SYSTEMS_ENABLED
@@ -99926,7 +100141,8 @@ namespace gaia {
 			//! \param scratch Reusable scheduler scratch storage.
 			//! \param count Number of active schedule entries that can be stamped.
 			//! \return Non-zero stamp value unique for the current node's edge emission pass.
-			GAIA_NODISCARD inline uint32_t system_schedule_next_seen_stamp(SystemScheduleScratch& scratch, uint32_t count) {
+			GAIA_NODISCARD inline uint32_t
+			system_schedule_next_seen_stamp(SystemScheduleScratch& scratch, uint32_t count) {
 				if (scratch.targetSeenStamp.size() < count)
 					scratch.targetSeenStamp.resize(count, 0);
 				if (++scratch.targetSeenGen == 0) {
@@ -100586,8 +100802,9 @@ namespace gaia {
 				if (!world.enabled_hierarchy(systemEntity, ChildOf))
 					return true;
 
-				if (ctx.hasCurrent && (system_schedule_batch_changed(ctx.current, item) ||
-															 system_schedule_has_pred_in_batch(ctx.pMaxPredPos, ctx.batchStart, itemIdx)))
+				if (ctx.hasCurrent &&
+						(system_schedule_batch_changed(ctx.current, item) ||
+						 system_schedule_has_pred_in_batch(ctx.pMaxPredPos, ctx.batchStart, itemIdx)))
 					return false;
 
 				auto ss = world.acc_mut(systemEntity);
@@ -100707,8 +100924,9 @@ namespace gaia {
 						if (!world.valid(probeEntity) || !world.has(probeEntity, System) ||
 								!world.enabled_hierarchy(probeEntity, ChildOf))
 							continue;
-						if (probe != next && (system_schedule_batch_changed(batchHead, items[probe]) ||
-																	system_schedule_has_pred_in_batch(ctx.pMaxPredPos, batchStart, probe)))
+						if (probe != next &&
+								(system_schedule_batch_changed(batchHead, items[probe]) ||
+								 system_schedule_has_pred_in_batch(ctx.pMaxPredPos, batchStart, probe)))
 							break;
 
 						auto probeSs = world.acc_mut(probeEntity);
@@ -100812,8 +101030,8 @@ namespace gaia {
 			//! \param primaryScratch World-owned reusable scratch storage.
 			//! \param collectFn Collector receiving the active item array.
 			template <typename CollectFn>
-			inline void
-			run_with_system_schedule_scratch(World& world, SystemScheduleScratch& primaryScratch, CollectFn&& collectFn) {
+			inline void run_with_system_schedule_scratch(
+					World& world, SystemScheduleScratch& primaryScratch, CollectFn&& collectFn) {
 				if GAIA_UNLIKELY (primaryScratch.inUse) {
 					run_system_schedule_reentrant(world, GAIA_FWD(collectFn));
 					return;
@@ -101133,10 +101351,11 @@ namespace gaia {
 																	!is_wildcard(id.gen()) && !is_variable((EntityId)id.gen());
 			const bool isInheritedTerm = query_term_uses_inherited_id_matching(world, term);
 			const bool isNonFragmentingTerm =
-					(id.pair() && (world_relation_uses_non_fragmenting_storage(world, pair_rel(world, id)) ||
-												 (id.id() == All.id() && (is_wildcard(id.gen()) ? world.has_any_nonfragmenting_relation()
-																																				: world.has_nonfragmenting_relation_target(
-																																							world.try_get(id.gen())))))) ||
+					(id.pair() &&
+					 (world_relation_uses_non_fragmenting_storage(world, pair_rel(world, id)) ||
+						(id.id() == All.id() &&
+						 (is_wildcard(id.gen()) ? world.has_any_nonfragmenting_relation()
+																		: world.has_nonfragmenting_relation_target(world.try_get(id.gen())))))) ||
 					(!id.pair() && world_component_is_non_fragmenting(world, id));
 			return isNonFragmentingTerm || isDirectIsTerm || isInheritedTerm;
 		}
@@ -101440,8 +101659,8 @@ namespace gaia {
 		//! \param data Compiled query metadata describing terms and source bindings.
 		//! \param key Matched self entity and queried term id.
 		//! \return Resolved source entity owning \a key.termId, or EntityBad when absent.
-		inline Entity
-		world_resolve_dynamic_term_src(const World& world, const QueryCtx::Data& data, const DynamicSrcResolveKey& key) {
+		inline Entity world_resolve_dynamic_term_src(
+				const World& world, const QueryCtx::Data& data, const DynamicSrcResolveKey& key) {
 			const QueryTerm* pSrcTerm = nullptr;
 			for (const auto& term: data.terms_view()) {
 				if (term.op == QueryOpKind::Not || term.id != key.termId)
@@ -101463,8 +101682,7 @@ namespace gaia {
 				if (query_trav_has(pSrcTerm->travKind, QueryTravKind::Self) && world.has_inter(root, key.termId, true))
 					return root;
 
-				const uint8_t maxDepth =
-						pSrcTerm->travDepth == QueryInput::TravDepthUnlimited ? MAX_TRAV_DEPTH : pSrcTerm->travDepth;
+				const uint8_t maxDepth = pSrcTerm->travDepth == QueryInput::TravDepthUnlimited ? MAX_TRAV_DEPTH : pSrcTerm->travDepth;
 				const auto walk_dir = [&](bool walkUp) -> Entity {
 					cnt::darray_ext<Entity, 16> frontier;
 					cnt::darray_ext<Entity, 16> nextFrontier;
@@ -101580,8 +101798,7 @@ namespace gaia {
 		//! \param archetype Archetype to inspect.
 		//! \param term Term to inspect.
 		//! \return Component index, or BadIndex if unavailable.
-		inline uint32_t
-		world_component_index_comp_idx([[maybe_unused]] const World& world, const Archetype& archetype, Entity term) {
+		inline uint32_t world_component_index_comp_idx([[maybe_unused]] const World& world, const Archetype& archetype, Entity term) {
 			if (is_wildcard(term))
 				return BadIndex;
 
@@ -101604,8 +101821,8 @@ namespace gaia {
 		//! \param archetype Archetype to inspect.
 		//! \param term Term to inspect.
 		//! \return Match count, or 0 if unavailable.
-		inline uint32_t
-		world_component_index_match_count([[maybe_unused]] const World& world, const Archetype& archetype, Entity term) {
+		inline uint32_t world_component_index_match_count(
+				[[maybe_unused]] const World& world, const Archetype& archetype, Entity term) {
 			if (term.pair())
 				return archetype.pair_matches(term);
 			if (term == All)
@@ -101647,7 +101864,8 @@ namespace gaia {
 		//! \param id Component or pair id to fetch.
 		//! \return Pointer to inherited component data.
 		template <typename T>
-		inline const core::rem_cvref_t<T>* world_query_inherited_arg_data_const(World& world, Entity owner, Entity id) {
+		inline const core::rem_cvref_t<T>*
+		world_query_inherited_arg_data_const(World& world, Entity owner, Entity id) {
 			using Arg = core::rem_cvref_t<T>;
 			return &world.template get<Arg>(owner, id);
 		}
@@ -101976,8 +102194,8 @@ namespace gaia {
 			// Observer dispatch mutates world-owned state and runs user code. Neither is safe from a
 			// worker thread, so inside a deferring region the notification is only recorded here and
 			// the coordinator dispatches it after the region joins.
-			if (world.deferred_exec_active() && detail::worker_exec_try_record_on_set_range(
-																							world, term, EntitySpan{entities.data() + from, uint32_t(to - from)}))
+			if (world.deferred_exec_active() &&
+					detail::worker_exec_try_record_on_set_range(world, term, EntitySpan{entities.data() + from, uint32_t(to - from)}))
 				return;
 
 			world.observers().on_set(world, term, EntitySpan{entities.data() + from, uint32_t(to - from)});
@@ -102146,7 +102364,8 @@ namespace gaia {
 		//! \param chunk Chunk containing the written entities.
 		//! \param term Sparse component entity that was written.
 		//! \param range Half-open row range `[from, to)` written in \a chunk.
-		inline void world_finish_sparse_chunk_write(World& world, Chunk& chunk, Entity term, SparseChunkWriteRange range) {
+		inline void world_finish_sparse_chunk_write(
+				World& world, Chunk& chunk, Entity term, SparseChunkWriteRange range) {
 			if (world.tearing_down() || range.from >= range.to)
 				return;
 
@@ -102253,9 +102472,13 @@ namespace gaia {
 } // namespace gaia
 #endif
 
+
 #include <atomic>
 #include <cstdint>
 #include <type_traits>
+
+
+
 
 namespace gaia {
 	namespace ecs {
@@ -102411,7 +102634,8 @@ namespace gaia {
 			void record_version(uint32_t* pVersions, uint32_t compIdx, uint32_t version) {
 				GAIA_ASSERT(compIdx < ChunkHeader::MAX_COMPONENTS);
 				m_hasEffects = true;
-				if (!m_versions.empty() && m_versions.back().pVersions == pVersions && m_versions.back().version == version)
+				if (!m_versions.empty() && m_versions.back().pVersions == pVersions &&
+						m_versions.back().version == version)
 					m_versions.back().mask |= uint32_t(1) << compIdx;
 				else
 					m_versions.push_back({pVersions, uint32_t(1) << compIdx, version});
@@ -102846,8 +103070,7 @@ namespace gaia {
 
 			inline ExecPool& world_default_exec_pool(World& world) {
 				const uint32_t schedWorkers = sched_worker_cnt(world.sched());
-				const uint32_t desired =
-						core::get_max(1U, schedWorkers != 0 ? schedWorkers : mt::ThreadPool::get().total_workers());
+				const uint32_t desired = core::get_max(1U, schedWorkers != 0 ? schedWorkers : mt::ThreadPool::get().total_workers());
 				if (world.m_pDefaultExecPool == nullptr) {
 					world.m_pDefaultExecPool = new ExecPool(world, desired);
 				} else if (
@@ -103001,9 +103224,8 @@ namespace gaia {
 				if (hintWorkerIdx < count) {
 					auto& candidate = pool.m_pWorkers[hintWorkerIdx];
 					uint8_t expected = 0;
-					if GAIA_LIKELY (
-							candidate.m_claimed.compare_exchange_strong(
-									expected, 1, std::memory_order_acquire, std::memory_order_relaxed)) {
+					if GAIA_LIKELY (candidate.m_claimed.compare_exchange_strong(
+															expected, 1, std::memory_order_acquire, std::memory_order_relaxed)) {
 						pSelected = &candidate;
 					}
 				}
@@ -103442,9 +103664,8 @@ namespace gaia {
 				GAIA_ASSERT(m_pWorld != nullptr);
 				GAIA_ASSERT(m_pWorld->m_deferredExecActive && "QueryWork::run_range must be called inside an active ExecScope");
 				GAIA_ASSERT(workerCtx.world() == m_pWorld);
-				GAIA_ASSERT(
-						m_structuralEpoch == m_pWorld->structural_epoch() &&
-						"QueryWork snapshot is stale after structural world mutation or cleanup");
+				GAIA_ASSERT(m_structuralEpoch == m_pWorld->structural_epoch() &&
+										"QueryWork snapshot is stale after structural world mutation or cleanup");
 
 				using Fn = std::decay_t<Func>;
 				WorkerBind bind(workerCtx, (uint64_t(m_workOrder) << 32) | uint64_t(range.idxStart));
@@ -103550,14 +103771,16 @@ namespace gaia {
 			}
 
 			template <typename Func>
-			inline void
-			system_run_query_work_range(const QueryWork& work, ExecRange range, WorkerExecCtx& workerCtx, Func& func) {
+			inline void system_run_query_work_range(
+					const QueryWork& work, ExecRange range, WorkerExecCtx& workerCtx, Func& func) {
 				work.run_range(range, workerCtx, func);
 			}
 		} // namespace detail
 		//! \endcond
 	} // namespace ecs
 } // namespace gaia
+
+
 
 namespace gaia {
 	namespace ecs {
@@ -104049,6 +104272,9 @@ namespace gaia {
 
 #include <cstdint>
 
+
+
+
 namespace gaia {
 	namespace ecs {
 		//! Kind of node registered in an ExecGraph.
@@ -104170,8 +104396,8 @@ namespace gaia {
 				uint32_t nodeIdx = (uint32_t)-1;
 				//! Node kind (Query, System, or Task).
 				ExecNodeKind kind = ExecNodeKind::Query;
-				//! Schedulable item count (QueryWork::batch_cnt() for Query/System, 1 for Serial Task, itemCnt for
-				//! ParallelFor). Zero means the node has no work to run this frame.
+				//! Schedulable item count (QueryWork::batch_cnt() for Query/System, 1 for Serial Task, itemCnt for ParallelFor).
+				//! Zero means the node has no work to run this frame.
 				uint32_t itemCnt = 0;
 				//! Total matched entities for Query/System nodes; equals \a itemCnt for Task nodes.
 				uint32_t entityCnt = 0;
@@ -104663,7 +104889,8 @@ namespace gaia {
 					if (node.kind == ExecNodeKind::Query) {
 						outNode.execType = node.execType;
 						outNode.pWork = node.pWork;
-						const auto status = node.prepareQuery(node.pCallbackCtx, *node.pQuery, *node.pWork, QueryPrepareDesc{});
+						const auto status =
+								node.prepareQuery(node.pCallbackCtx, *node.pQuery, *node.pWork, QueryPrepareDesc{});
 						if (status != QueryJobStatus::Ready && status != QueryJobStatus::Empty) {
 							m_failure = {{this, nodeIdx}, status};
 							return status;
@@ -105187,8 +105414,9 @@ namespace gaia {
 					if (node_is_main_thread(node))
 						continue;
 					hasAnyParallelPhase = true;
-					const bool needsPar = (node.kind == ExecNodeKind::Task) ? (node.taskMode == ExecTaskMode::ParallelFor)
-																																	: (node_exec_type(node) != QueryExecType::Default);
+					const bool needsPar = (node.kind == ExecNodeKind::Task)
+																		? (node.taskMode == ExecTaskMode::ParallelFor)
+																		: (node_exec_type(node) != QueryExecType::Default);
 					if (s.submit == nullptr || s.wait == nullptr || s.del == nullptr ||
 							(needsPar ? (s.add_par == nullptr) : (s.add == nullptr)))
 						return Result::UnsupportedScheduler;
@@ -105260,8 +105488,9 @@ namespace gaia {
 						rctx.localNodeIdx = localIdx;
 						rctx.itemCnt = prep.itemCnt;
 
-						const bool usePar = (node.kind == ExecNodeKind::Task) ? (node.taskMode == ExecTaskMode::ParallelFor)
-																																	: (prep.execType != QueryExecType::Default);
+						const bool usePar = (node.kind == ExecNodeKind::Task)
+																		? (node.taskMode == ExecTaskMode::ParallelFor)
+																		: (prep.execType != QueryExecType::Default);
 						if (usePar) {
 							SchedParDesc desc{};
 							desc.pCtx = &rctx;
@@ -105856,8 +106085,8 @@ namespace gaia {
 				//! \param firstIdx Index of the first INSTANTIATE_ENTITY operation in the group.
 				//! \param opIdxStart Start index of the current commit slice.
 				//! \param nextSameInst Per-slice intrusive next links connecting operations with identical (prefab, parent).
-				void
-				allocate_instantiate_group(uint32_t firstIdx, uint32_t opIdxStart, const cnt::darray<uint32_t>& nextSameInst) {
+				void allocate_instantiate_group(
+						uint32_t firstIdx, uint32_t opIdxStart, const cnt::darray<uint32_t>& nextSameInst) {
 					const Op& first = m_ops[firstIdx];
 					const Entity prefab = resolve(first.other);
 					if (prefab == EntityBad)
@@ -106383,9 +106612,9 @@ namespace gaia {
 								m_temp2real[op.target.id()] = m_world.copy(resolve(op.other));
 								break;
 							case OpType::INSTANTIATE_ENTITY:
-								m_temp2real[op.target.id()] = op.pairTarget == EntityBad
-																									? m_world.instantiate(resolve(op.other))
-																									: m_world.instantiate(resolve(op.other), resolve(op.pairTarget));
+								m_temp2real[op.target.id()] = op.pairTarget == EntityBad ?
+										m_world.instantiate(resolve(op.other)) :
+										m_world.instantiate(resolve(op.other), resolve(op.pairTarget));
 								break;
 							case OpType::DEL_ENTITY:
 								m_world.del(resolve(op.target));
@@ -106643,8 +106872,7 @@ namespace gaia {
 								continue;
 							}
 
-							if GAIA_UNLIKELY (
-									m_ops[p].other != m_ops[q - 1].other &&
+							if GAIA_UNLIKELY (m_ops[p].other != m_ops[q - 1].other &&
 									(m_ops[p].type != OpType::SET_COMPONENT || m_ops[q - 1].type != OpType::SET_COMPONENT) &&
 									replay_batch(p, q, tgtReal) && p == q) {
 								if (hasDelEntity)
