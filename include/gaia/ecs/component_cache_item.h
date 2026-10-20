@@ -138,7 +138,7 @@ namespace gaia {
 			//! Hash used for component lookup by registered symbol.
 			ComponentLookupHash hashLookup;
 			//! Per-element byte sizes for SoA components. Unused for AoS components.
-			uint8_t soaSizes[meta::StructToTupleMaxTypes];
+			uint16_t soaSizes[meta::StructToTupleMaxTypes];
 
 			//! Interned registered component symbol.
 			SymbolId name;
@@ -893,9 +893,9 @@ namespace gaia {
 				char nameTmp[MaxNameLength];
 				const auto nameTmpLen = init_type_name<T>(nameTmp);
 
-				uint8_t soaSizes[meta::StructToTupleMaxTypes]{};
+				uint16_t soaSizes[meta::StructToTupleMaxTypes]{};
 				auto desc = detail::ComponentDesc<T>::make(
-						util::str_view(nameTmp, nameTmpLen), std::span<uint8_t, meta::StructToTupleMaxTypes>{soaSizes});
+						util::str_view(nameTmp, nameTmpLen), std::span<uint16_t, meta::StructToTupleMaxTypes>{soaSizes});
 				if (pRuntimeType != nullptr) {
 					desc.runtimeType = *pRuntimeType;
 					return create(entity, symbols, desc);
