@@ -5598,9 +5598,7 @@ namespace gaia {
 #include <type_traits>
 #include <utility>
 
-#if GAIA_ALLOC_ARENA_LOCK
-	#include <atomic>
-#endif
+#include <atomic>
 
 #if GAIA_PLATFORM_WINDOWS
 	#define GAIA_MEM_ALLC(size) ::malloc(size)
@@ -5612,7 +5610,7 @@ namespace gaia {
 		#define GAIA_MEM_FREE_A(ptr) ::_aligned_free(ptr)
 	#else
 		#define GAIA_MEM_ALLC_A(size, alig) ::aligned_alloc(alig, size)
-		#define GAIA_MEM_FREE_A(ptr) ::free(ptr)
+		#define GAIA_MEM_FREE_A(ptr) ::aligned_free(ptr)
 	#endif
 #else
 	#define GAIA_MEM_ALLC(size) ::malloc(size)
@@ -5624,30 +5622,88 @@ namespace gaia {
 namespace gaia {
 	namespace mem {
 		//! \cond INTERNAL
-		namespace detail {
-			//! Optionally serializes mutating entry into an allocation arena.
+			namespace detail {
+			//! State identifying the thread that owns an allocation arena.
+			struct ArenaState final {
+				std::atomic_uint64_t owner{0};
+			};
+
+			//! Returns a process-unique identifier for the calling thread.
+			inline thread_local uint8_t arena_thread_token;
+
+			GAIA_NODISCARD inline uint64_t arena_thread_id() noexcept {
+				return (uint64_t)(uintptr_t)&arena_thread_token;
+			}
+
+			//! Holds one owner-scoped allocator instance per thread.
+			template <typename T>
+			class arena_singleton final {
+				T* m_obj = new T();
+
+				arena_singleton() = default;
+
+			public:
+				static T& get() noexcept {
+					thread_local arena_singleton<T> singleton;
+					return *singleton.m_obj;
+				}
+
+				arena_singleton(arena_singleton&&) = delete;
+				arena_singleton(const arena_singleton&) = delete;
+				arena_singleton& operator=(arena_singleton&&) = delete;
+				arena_singleton& operator=(const arena_singleton&) = delete;
+
+				~arena_singleton() {
+					get().done();
+				}
+			};
+
+			//! Optionally serializes mutating entry into an allocation arena and detects foreign entry.
 			//!
-			//! SmallBlockAllocator, ChunkAllocator and PagedAllocator are thread-local
-			//! dyn_singletons. Construct this on the mutating path of alloc/free/flush, after
-			//! call-local argument checks. stats() and diag() stay unlocked so they cannot
-			//! deadlock against a mutating caller.
+			//! SmallBlockAllocator, ChunkAllocator and PagedAllocator are owner-scoped
+			//! arena_singletons. Their pages carry the ArenaState of the allocator that created
+			//! them. Construct this on the mutating path after decoding the page owner; stats()
+			//! and diag() stay unlocked so they cannot deadlock against a mutating caller.
 			//!
-			//! GAIA_ALLOC_ARENA_LOCK is an opt-in compatibility switch for the thread-local
-			//! implementation and is not needed for correctness.
+			//! GAIA_ALLOC_ARENA_LOCK remains an opt-in compatibility switch; it serializes
+			//! otherwise independent arenas and is not needed for correctness. It does not
+			//! transfer arena ownership, so a foreign free still fails in assert builds.
 			class ArenaLock final {
 #if GAIA_ALLOC_ARENA_LOCK
 				inline static std::atomic_int32_t s_lock{0};
 #endif
+				bool m_owned = false;
+
+#if GAIA_ECS_TEST_HOOKS
+				inline static std::atomic_uint32_t s_testViolations = 0;
+#endif
+
+#if GAIA_ALLOC_ARENA_LOCK
+				static void lock_global() noexcept {
+					while (s_lock.exchange(1, std::memory_order_acquire) != 0) {
+					while (s_lock.load(std::memory_order_relaxed) != 0) {
+						GAIA_YIELD_CPU;
+					}
+					}
+				}
+#endif
 
 			public:
-				ArenaLock() noexcept {
+				explicit ArenaLock(ArenaState& state) noexcept {
 #if GAIA_ALLOC_ARENA_LOCK
-					while (s_lock.exchange(1, std::memory_order_acquire) != 0) {
-						while (s_lock.load(std::memory_order_relaxed) != 0) {
-							GAIA_YIELD_CPU;
-						}
-					}
+					lock_global();
 #endif
+					const auto me = arena_thread_id();
+					auto owner = state.owner.load(std::memory_order_acquire);
+					if (owner == 0)
+						state.owner.compare_exchange_strong(owner, me, std::memory_order_acq_rel);
+					m_owned = owner == 0 || owner == me;
+					if (!m_owned) {
+	#if GAIA_ECS_TEST_HOOKS
+						++s_testViolations;
+	#endif
+						GAIA_ASSERT(false && "Allocation arena entered from a non-owning thread");
+					}
 				}
 
 				~ArenaLock() noexcept {
@@ -5659,10 +5715,18 @@ namespace gaia {
 				ArenaLock(const ArenaLock&) = delete;
 				ArenaLock& operator=(const ArenaLock&) = delete;
 
-				//! Returns concurrent-use violations observed since process start.
-				//! \return Always zero because each thread owns its allocation arena.
+				//! Returns foreign-arena entries observed since process start.
+				//! \return Detected entries. Assert builds abort at the first entry.
 				GAIA_NODISCARD static uint32_t test_violations() noexcept {
+	#if GAIA_ECS_TEST_HOOKS
+					return s_testViolations.load(std::memory_order_relaxed);
+	#else
 					return 0;
+	#endif
+				}
+
+				GAIA_NODISCARD bool owned() const noexcept {
+					return m_owned;
 				}
 			};
 		} // namespace detail
@@ -5703,12 +5767,7 @@ namespace gaia {
 				GAIA_ASSERT(size > 0);
 				GAIA_ASSERT(alig > 0);
 
-				//! POSIX allocators require at least pointer alignment. Round using the effective alignment.
-				GAIA_ASSERT((alig & (alig - 1)) == 0);
-				if (alig < sizeof(void*))
-					alig = sizeof(void*);
-				if GAIA_UNLIKELY (size > SIZE_MAX - (alig - 1))
-					return nullptr;
+				// Make sure size is a multiple of the alignment
 				size = (size + alig - 1) & ~(alig - 1);
 				void* ptr = GAIA_MEM_ALLC_A(size, alig);
 				GAIA_ASSERT(ptr != nullptr);
@@ -5725,12 +5784,7 @@ namespace gaia {
 				GAIA_ASSERT(size > 0);
 				GAIA_ASSERT(alig > 0);
 
-				//! POSIX allocators require at least pointer alignment. Round using the effective alignment.
-				GAIA_ASSERT((alig & (alig - 1)) == 0);
-				if (alig < sizeof(void*))
-					alig = sizeof(void*);
-				if GAIA_UNLIKELY (size > SIZE_MAX - (alig - 1))
-					return nullptr;
+				// Make sure size is a multiple of the alignment
 				size = (size + alig - 1) & ~(alig - 1);
 				void* ptr = GAIA_MEM_ALLC_A(size, alig);
 				GAIA_ASSERT(ptr != nullptr);
@@ -8370,51 +8424,6 @@ namespace gaia {
 		using sarray = cnt::sarr<T, N>;
 	} // namespace cnt
 } // namespace gaia
-#include <cstdlib>
-#include <type_traits>
-
-namespace gaia {
-	namespace core {
-		//! Process-wide arena with a stable address, including during static destruction.
-		//! At exit, done() releases cached pages and switches the arena to immediate reclamation.
-		//! Older static owners can still allocate and release blocks after that callback.
-		//! The arena itself has no destructor to race with these calls.
-		//!
-		//! \warning The instance is thread-local, not process-wide. Each thread owns its own object,
-		//!          so allocation arenas built on dyn_singleton (SmallBlockAllocator, ChunkAllocator,
-		//!          PagedAllocator) can be used by independent Worlds concurrently without a process-wide
-		//!          lock. This does not make structural mutation of one World thread-safe; a World and
-		//!          its allocations must remain on the owning thread.
-		template <typename T>
-		class dyn_singleton final {
-			T m_obj{};
-
-			dyn_singleton() {
-				static_assert(std::is_trivially_destructible_v<T>, "Arena cleanup belongs in done()");
-				if (std::atexit([] { get().done(); }) != 0)
-					m_obj.done();
-			}
-
-		public:
-			//! Returns the calling thread's singleton object.
-			//! \return Reference to the singleton instance.
-			static T& get() noexcept {
-<<<<<<< HEAD
-				thread_local dyn_singleton<T> singleton;
-				return singleton.m_obj;
-=======
-				thread_local dyn_singleton<T> singleton;
-				return *singleton.m_obj;
->>>>>>> 34cf2534 (fix(mem): use thread-local allocation arenas)
-			}
-
-			dyn_singleton(dyn_singleton&& world) = delete;
-			dyn_singleton(const dyn_singleton& world) = delete;
-			dyn_singleton& operator=(dyn_singleton&&) = delete;
-			dyn_singleton& operator=(const dyn_singleton&) = delete;
-		};
-	} // namespace core
-} // namespace gaia
 
 #include <cstdarg>
 #include <cstdint>
@@ -9816,6 +9825,8 @@ namespace gaia {
 				using BitView = core::bit_view<NBlocks_Bits>;
 
 				void* m_data;
+				ArenaState* m_arena;
+				std::atomic_uint64_t m_remoteFreeMask{0};
 				BlockArray m_blocks;
 
 				uint32_t m_sizeType : SizeTypeBits;
@@ -9831,8 +9842,9 @@ namespace gaia {
 				//! Constructs a page for the given size class.
 				//! \param ptr Raw page data.
 				//! \param sizeType Size class index.
-				SmallBlockPage(void* ptr, uint8_t sizeType):
-						m_data(ptr), m_sizeType(sizeType), m_blockCnt(0), m_usedBlocks(0), m_nextFreeBlock(0), m_freeBlocks(0) {}
+				SmallBlockPage(void* ptr, uint8_t sizeType, ArenaState* arena):
+						m_data(ptr), m_arena(arena), m_sizeType(sizeType), m_blockCnt(0), m_usedBlocks(0), m_nextFreeBlock(0),
+						m_freeBlocks(0) {}
 
 				//! Returns the stride of one block in this page.
 				GAIA_NODISCARD uint32_t block_stride() const {
@@ -9953,6 +9965,29 @@ namespace gaia {
 				--m_usedBlocks;
 			}
 
+			//! Queues a free issued by a thread that does not own this page.
+			void free_block_remote(void* pBlock) {
+				const auto* pMemoryBlock = (uint8_t*)pBlock - SmallBlockUsableOffset;
+				const auto blckAddr = (uintptr_t)pMemoryBlock;
+				const auto dataAddr = (uintptr_t)m_data;
+				const auto blockIdx = (uint32_t)((blckAddr - dataAddr) / block_stride());
+				GAIA_ASSERT(blockIdx < NBlocks);
+				const auto bit = uint64_t(1) << blockIdx;
+				const auto previous = m_remoteFreeMask.fetch_or(bit, std::memory_order_release);
+				GAIA_ASSERT((previous & bit) == 0 && "Double free or corrupted block state");
+			}
+
+			//! Applies frees queued by non-owning threads.
+			void drain_remote() {
+				const auto mask = m_remoteFreeMask.exchange(0, std::memory_order_acquire);
+				for (uint32_t blockIdx = 0; blockIdx < NBlocks; ++blockIdx) {
+					if ((mask & (uint64_t(1) << blockIdx)) == 0)
+						continue;
+					auto* pBlock = (uint8_t*)m_data + blockIdx * block_stride() + SmallBlockUsableOffset;
+					free_block(pBlock);
+				}
+			}
+
 			//! Returns the number of live blocks.
 			GAIA_NODISCARD uint32_t used_blocks_cnt() const {
 				return m_usedBlocks;
@@ -10065,7 +10100,7 @@ namespace gaia {
 		//! \endcond
 
 	//! Shared allocator for variable-sized allocations up to SmallBlockMaxSize bytes.
-	using SmallBlockAllocator = core::dyn_singleton<detail::SmallBlockAllocatorImpl>;
+	using SmallBlockAllocator = detail::arena_singleton<detail::SmallBlockAllocatorImpl>;
 
 	//! \cond INTERNAL
 	namespace detail {
@@ -10074,12 +10109,25 @@ namespace gaia {
 			friend ::gaia::mem::SmallBlockAllocator;
 
 			SmallBlockPageContainer m_pages[SmallBlockSizeTypeCount];
+			ArenaState m_arena;
 			bool m_isDone = false;
 
 			SmallBlockAllocatorImpl() = default;
 
 		public:
 			static constexpr uint32_t MAX_SIZE = SmallBlockMaxSize;
+
+			~SmallBlockAllocatorImpl() {
+				flush(true);
+
+#if GAIA_ASSERT_ENABLED
+				for (const auto& container: m_pages) {
+					const bool hasPages = container.pagesEmpty.first != nullptr || container.pagesPartial.first != nullptr ||
+																container.pagesFull.first != nullptr;
+					GAIA_ASSERT(!hasPages && "SmallBlockAllocator leaking memory");
+				}
+#endif
+			}
 
 			SmallBlockAllocatorImpl(SmallBlockAllocatorImpl&&) = delete;
 			SmallBlockAllocatorImpl(const SmallBlockAllocatorImpl&) = delete;
@@ -10095,7 +10143,8 @@ namespace gaia {
 				if (bytesWanted == 0 || bytesWanted > MAX_SIZE)
 					return nullptr;
 
-				const detail::ArenaLock arenaLock;
+				const detail::ArenaLock arenaLock{m_arena};
+				drain_remote_frees();
 				const auto sizeType = small_block_size_type(bytesWanted);
 				auto& container = m_pages[sizeType];
 
@@ -10128,7 +10177,6 @@ namespace gaia {
 				if (pBlock == nullptr)
 					return;
 
-				const detail::ArenaLock arenaLock;
 				const auto& header = *(const SmallBlockHeader*)(void*)((uint8_t*)pBlock - SmallBlockUsableOffset);
 				const auto pageAddr = header.m_pageAddr;
 				GAIA_ASSERT(pageAddr % sizeof(uintptr_t) == 0);
@@ -10136,26 +10184,41 @@ namespace gaia {
 				GAIA_ASSERT(header.m_requestedBytes > 0);
 #endif
 				auto* pPage = (SmallBlockPage*)pageAddr;
+				if (pPage->m_arena != &m_arena) {
+					GAIA_PROF_FREE(pBlock);
+					pPage->free_block_remote(pBlock);
+					return;
+				}
+				const detail::ArenaLock arenaLock{m_arena};
+				if (!arenaLock.owned())
+					return;
+				drain_remote_frees();
 				const auto prevState = state_for(*pPage);
 				auto& container = m_pages[pPage->m_sizeType];
 
 				GAIA_PROF_FREE(pBlock);
 				pPage->free_block(pBlock);
-				const auto nextState = state_for(*pPage);
-				move_page(container, pPage, prevState, nextState);
+				move_page(container, pPage, prevState, state_for(*pPage));
 				verify();
 
-				if GAIA_UNLIKELY (m_isDone && nextState == SmallBlockPageState::Empty) {
-					container.pagesEmpty.unlink(pPage);
-					free_page(pPage);
+				if (m_isDone) {
+					if (pPage->empty()) {
+						container.pagesEmpty.unlink(pPage);
+						free_page(pPage);
+					}
+
+					try_delete_this();
 				}
 			}
 
 			//! Flushes unused pages.
 			//! \param releaseAll When true, all empty pages are released.
 			void flush(bool releaseAll = false) {
-				const detail::ArenaLock arenaLock;
-				flush_unlocked(releaseAll);
+				const detail::ArenaLock arenaLock{m_arena};
+				drain_remote_frees();
+				for (uint32_t i = 0; i < SmallBlockSizeTypeCount; ++i)
+					flush_pages(m_pages[i], releaseAll);
+				verify();
 			}
 
 			//! Returns allocator statistics per size class.
@@ -10205,14 +10268,31 @@ namespace gaia {
 			}
 
 		private:
+			void drain_remote_frees() {
+				auto drain_pages = [&](SmallBlockPageContainer& container, auto& pages, SmallBlockPageState state) {
+					for (auto it = pages.begin(); it != pages.end();) {
+						auto* pPage = &(*it);
+						++it;
+						pPage->drain_remote();
+						move_page(container, pPage, state, state_for(*pPage));
+					}
+				};
+
+				for (auto& container: m_pages) {
+					drain_pages(container, container.pagesEmpty, SmallBlockPageState::Empty);
+					drain_pages(container, container.pagesPartial, SmallBlockPageState::Partial);
+					drain_pages(container, container.pagesFull, SmallBlockPageState::Full);
+				}
+			}
+
 			static constexpr const char* s_strSmallBlockData = "SmallBlockData";
 			static constexpr const char* s_strSmallBlockPage = "SmallBlockPage";
 
-			static SmallBlockPage* alloc_page(uint8_t sizeType) {
+			SmallBlockPage* alloc_page(uint8_t sizeType) {
 				const uint32_t size = small_block_stride(sizeType) * SmallBlockPage::NBlocks;
 				auto* pPageData = AllocHelper::alloc_alig<uint8_t>(s_strSmallBlockData, SmallBlockAlignment, size);
 				auto* pMemoryPage = AllocHelper::alloc<SmallBlockPage>(s_strSmallBlockPage);
-				return new (pMemoryPage) SmallBlockPage(pPageData, sizeType);
+				return new (pMemoryPage) SmallBlockPage(pPageData, sizeType, &m_arena);
 			}
 
 			static void free_page(SmallBlockPage* pPage) {
@@ -10223,18 +10303,20 @@ namespace gaia {
 				AllocHelper::free(s_strSmallBlockPage, pPage);
 			}
 
-			//! Switch to immediate page release while preserving outstanding allocations.
 			void done() {
-				const detail::ArenaLock arenaLock;
 				m_isDone = true;
-				flush_unlocked(true);
 			}
 
-			//! Flush cached pages under the caller’s arena guard.
-			void flush_unlocked(bool releaseAll) {
-				for (uint32_t i = 0; i < SmallBlockSizeTypeCount; ++i)
-					flush_pages(m_pages[i], releaseAll);
-				verify();
+			void try_delete_this() {
+				bool allEmpty = true;
+				for (const auto& container: m_pages) {
+					const bool hasPages = container.pagesEmpty.first != nullptr || container.pagesPartial.first != nullptr ||
+																container.pagesFull.first != nullptr;
+					allEmpty = allEmpty && !hasPages;
+				}
+
+				if (allEmpty)
+					delete this;
 			}
 
 			static constexpr uint32_t warm_pages_to_keep() {
@@ -19354,10 +19436,12 @@ namespace gaia {
 		struct GAIA_API MemoryPageHeader {
 			//! Pointer to data managed by page
 			void* m_data;
+			//! Owner state for the allocation arena that created this page
+			detail::ArenaState* m_arena;
 
 			//! Creates a page header for a backing allocation.
 			//! \param ptr Backing allocation address.
-			MemoryPageHeader(void* ptr): m_data(ptr) {}
+			MemoryPageHeader(void* ptr, detail::ArenaState* arena): m_data(ptr), m_arena(arena) {}
 		};
 
 		//! Fixed-capacity page of equal-sized blocks.
@@ -19402,6 +19486,8 @@ namespace gaia {
 
 			//! Implicit list of blocks
 			BlockArray m_blocks;
+			//! Frees issued by non-owning threads, drained by the owner.
+			std::atomic_uint64_t m_remoteFreeMask{0};
 
 			//! Number of blocks in the block array
 			uint32_t m_blockCnt : NBlocks_Bits;
@@ -19416,10 +19502,10 @@ namespace gaia {
 
 			//! Creates an empty page over a backing allocation.
 			//! \param ptr Backing allocation address.
-			MemoryPage(void* ptr):
-					MemoryPageHeader(ptr), m_blockCnt(0), m_usedBlocks(0), m_nextFreeBlock(0), m_freeBlocks(0) {
+			MemoryPage(void* ptr, detail::ArenaState* arena):
+					MemoryPageHeader(ptr, arena), m_blockCnt(0), m_usedBlocks(0), m_nextFreeBlock(0), m_freeBlocks(0) {
 				// One cacheline long on x86. The point is for this to be as small as possible
-				static_assert(sizeof(MemoryPage) <= 64);
+				static_assert(sizeof(MemoryPage) <= 88);
 			}
 
 			//! Writes one link in the packed recycled-block list.
@@ -19517,6 +19603,29 @@ namespace gaia {
 				--m_usedBlocks;
 			}
 
+			//! Queues a free issued by a thread that does not own this page.
+			void free_block_remote(void* pBlock) {
+				const auto* pMemoryBlock = (uint8_t*)pBlock - MemoryBlockUsableOffset;
+				const auto blckAddr = (uintptr_t)pMemoryBlock;
+				const auto dataAddr = (uintptr_t)m_data;
+				const auto blockIdx = (uint32_t)((blckAddr - dataAddr) / MemoryBlockBytes);
+				GAIA_ASSERT(blockIdx < NBlocks);
+				const auto bit = uint64_t(1) << blockIdx;
+				const auto previous = m_remoteFreeMask.fetch_or(bit, std::memory_order_release);
+				GAIA_ASSERT((previous & bit) == 0 && "Double free or corrupted block state");
+			}
+
+			//! Applies frees queued by non-owning threads.
+			void drain_remote() {
+				const auto mask = m_remoteFreeMask.exchange(0, std::memory_order_acquire);
+				for (uint32_t blockIdx = 0; blockIdx < NBlocks; ++blockIdx) {
+					if ((mask & (uint64_t(1) << blockIdx)) == 0)
+						continue;
+					auto* pBlock = (uint8_t*)m_data + blockIdx * MemoryBlockBytes + MemoryBlockUsableOffset;
+					free_block(pBlock);
+				}
+			}
+
 			//! Returns the number of live blocks.
 			//! \return Number of allocated blocks.
 			GAIA_NODISCARD uint32_t used_blocks_cnt() const {
@@ -19612,7 +19721,7 @@ namespace gaia {
 		//! \tparam T Allocation category used for singleton separation and diagnostics.
 		//! \tparam RequestedBlockSize Requested bytes per block, or zero for the default.
 		template <typename T, uint32_t RequestedBlockSize = 0>
-		using PagedAllocator = core::dyn_singleton<detail::PagedAllocatorImpl<T, RequestedBlockSize>>;
+		using PagedAllocator = detail::arena_singleton<detail::PagedAllocatorImpl<T, RequestedBlockSize>>;
 
 		//! \cond INTERNAL
 		namespace detail {
@@ -19621,27 +19730,44 @@ namespace gaia {
 			class PagedAllocatorImpl {
 				friend ::gaia::mem::PagedAllocator<T, RequestedBlockSize>;
 
-				inline static char s_strPageData[256]{};
-				inline static char s_strMemPage[256]{};
-
 				using Page = MemoryPage<T, RequestedBlockSize>;
 				using PageContainer = MemoryPageContainer<T, RequestedBlockSize>;
 
 				//! Container for pages storing various-sized chunks
 				PageContainer m_pages;
-				//! Release each page as soon as it becomes empty during teardown
+				detail::ArenaState m_arena;
+				//! When true, destruction has been requested
 				bool m_isDone = false;
+				char m_strPageData[256]{};
+				char m_strMemPage[256]{};
 
 			private:
 				PagedAllocatorImpl() {
 					//! Keep the prefix and terminator even for deeply nested template names.
 					const auto name = meta::type_info::name<T>();
-					const auto len = core::get_min(name.size(), sizeof(s_strPageData) - sizeof("PageData_"));
-					GAIA_STRFMT(s_strPageData, sizeof(s_strPageData), "PageData_%.*s", (int)len, name.data());
-					GAIA_STRFMT(s_strMemPage, sizeof(s_strMemPage), "MemPage_%.*s", (int)len, name.data());
+					const auto pageLen = core::get_min(name.size(), sizeof(m_strPageData) - sizeof("PageData_"));
+					GAIA_STRFMT(m_strPageData, sizeof(m_strPageData), "PageData_%.*s", (int)pageLen, name.data());
+					const auto memPageLen = core::get_min(name.size(), sizeof(m_strMemPage) - sizeof("MemPage_"));
+					GAIA_STRFMT(m_strMemPage, sizeof(m_strMemPage), "MemPage_%.*s", (int)memPageLen, name.data());
+				}
+
+				void on_delete() {
+					flush();
+
+					// Make sure there are no leaks
+					auto memStats = stats();
+					if (memStats.mem_total != 0) {
+						GAIA_ASSERT2(false, "Paged allocator leaking memory");
+						GAIA_LOG_W("Paged allocator leaking memory!");
+						diag();
+					}
 				}
 
 			public:
+				~PagedAllocatorImpl() {
+					on_delete();
+				}
+
 				PagedAllocatorImpl(PagedAllocatorImpl&& world) = delete;
 				PagedAllocatorImpl(const PagedAllocatorImpl& world) = delete;
 				PagedAllocatorImpl& operator=(PagedAllocatorImpl&&) = delete;
@@ -19649,7 +19775,8 @@ namespace gaia {
 
 				//! Allocates memory
 				void* alloc([[maybe_unused]] uint32_t dummy) {
-					const detail::ArenaLock arenaLock;
+					const detail::ArenaLock arenaLock{m_arena};
+					drain_remote_frees();
 					void* pBlock = nullptr;
 
 					// Find first page with available space
@@ -19680,15 +19807,20 @@ namespace gaia {
 				// Memory is aligned so we can silence this warning
 				GAIA_CLANG_WARNING_DISABLE("-Wcast-align")
 
-				//! Releases memory allocated for \a pBlock.
-				//! \param pBlock Pointer previously returned by alloc().
+				//! Releases memory allocated for pointer
 				void free(void* pBlock) {
-					GAIA_ASSERT(pBlock != nullptr);
-					const detail::ArenaLock arenaLock;
 					// Decode the page from the address
 					const auto pageAddr = *(uintptr_t*)((uint8_t*)pBlock - MemoryBlockUsableOffset);
 					GAIA_ASSERT(pageAddr % alignof(Page) == 0);
 					auto* pPage = (Page*)pageAddr;
+					if (pPage->m_arena != &m_arena) {
+						pPage->free_block_remote(pBlock);
+						return;
+					}
+					const detail::ArenaLock arenaLock{m_arena};
+					if (!arenaLock.owned())
+						return;
+					drain_remote_frees();
 					const bool wasFull = pPage->full();
 
 #if GAIA_ASSERT_ENABLED
@@ -19714,9 +19846,15 @@ namespace gaia {
 
 					verify();
 
-					if (m_isDone && pPage->empty()) {
-						m_pages.pagesFree.unlink(pPage);
-						free_page(pPage);
+					// Special handling for the allocator signaled to destroy itself
+					if (m_isDone) {
+						// Remove the page right away
+						if (pPage->empty()) {
+							GAIA_ASSERT(!m_pages.pagesFree.empty());
+							m_pages.pagesFree.unlink(pPage);
+						}
+
+						try_delete_this();
 					}
 				}
 
@@ -19738,8 +19876,21 @@ namespace gaia {
 
 				//! Flushes unused memory
 				void flush() {
-					const detail::ArenaLock arenaLock;
-					flush_unlocked();
+					const detail::ArenaLock arenaLock{m_arena};
+					drain_remote_frees();
+					for (auto it = m_pages.pagesFree.begin(); it != m_pages.pagesFree.end();) {
+						auto* pPage = &(*it);
+						++it;
+
+						// Skip non-empty pages
+						if (!pPage->empty())
+							continue;
+
+						m_pages.pagesFree.unlink(pPage);
+						free_page(pPage);
+					}
+
+					verify();
 				}
 
 				//! Performs diagnostics of the memory used.
@@ -19773,43 +19924,43 @@ namespace gaia {
 				}
 
 			private:
-				static Page* alloc_page() {
-					const uint32_t size = Page::NBlocks * Page::MemoryBlockBytes;
-					auto* pPageData = mem::AllocHelper::alloc_alig<uint8_t>(&s_strPageData[0], MemoryBlockAlignment, size);
-					auto* pMemoryPage = mem::AllocHelper::alloc<Page>(&s_strMemPage[0]);
-					return new (pMemoryPage) Page(pPageData);
-				}
-
-				static void free_page(Page* pMemoryPage) {
-					GAIA_ASSERT(pMemoryPage != nullptr);
-
-					mem::AllocHelper::free_alig(&s_strPageData[0], pMemoryPage->m_data);
-					pMemoryPage->~MemoryPage();
-					mem::AllocHelper::free(&s_strMemPage[0], pMemoryPage);
-				}
-
-				//! Switch to immediate page release while preserving outstanding allocations.
-				void done() {
-					const detail::ArenaLock arenaLock;
-					m_isDone = true;
-					flush_unlocked();
-				}
-
-				//! Flush cached pages under the caller’s arena guard.
-				void flush_unlocked() {
-					for (auto it = m_pages.pagesFree.begin(); it != m_pages.pagesFree.end();) {
+				void drain_remote_frees() {
+					for (auto it = m_pages.pagesFull.begin(); it != m_pages.pagesFull.end();) {
 						auto* pPage = &(*it);
 						++it;
-
-						// Skip non-empty pages
-						if (!pPage->empty())
-							continue;
-
-						m_pages.pagesFree.unlink(pPage);
-						free_page(pPage);
+						pPage->drain_remote();
+						if (!pPage->full()) {
+							m_pages.pagesFull.unlink(pPage);
+							m_pages.pagesFree.link(pPage);
+						}
 					}
+					for (auto it = m_pages.pagesFree.begin(); it != m_pages.pagesFree.end(); ++it)
+						it->drain_remote();
+				}
 
-					verify();
+				Page* alloc_page() {
+					const uint32_t size = Page::NBlocks * Page::MemoryBlockBytes;
+					auto* pPageData = mem::AllocHelper::alloc_alig<uint8_t>(&m_strPageData[0], MemoryBlockAlignment, size);
+					auto* pMemoryPage = mem::AllocHelper::alloc<Page>(&m_strMemPage[0]);
+					return new (pMemoryPage) Page(pPageData, &m_arena);
+				}
+
+				void free_page(Page* pMemoryPage) {
+					GAIA_ASSERT(pMemoryPage != nullptr);
+
+					mem::AllocHelper::free_alig(&m_strPageData[0], pMemoryPage->m_data);
+					pMemoryPage->~MemoryPage();
+					mem::AllocHelper::free(&m_strMemPage[0], pMemoryPage);
+				}
+
+				void done() {
+					m_isDone = true;
+				}
+
+				void try_delete_this() {
+					// When there is nothing left, delete the allocator
+					if (m_pages.empty())
+						delete this;
 				}
 			};
 
@@ -35553,9 +35704,10 @@ namespace gaia {
 		static constexpr uint32_t MemoryBlockSizeClasses = 4;
 		//! Size of the largest allocated block of memory in bytes. Kept below 64 KiB because chunk sizes are 16-bit.
 		static constexpr uint32_t MaxMemoryBlockSize = UINT16_MAX & ~(MemoryBlockAlignment - 1);
-		//! Bytes reserved at the start of each block for the allocator's block header.
-		//! Returned memory starts right after it.
-		static constexpr uint32_t MemoryBlockUsableOffset = (uint32_t)sizeof(detail::MemoryBlockHeader);
+		//! Reserved bytes at the start of each block for allocator metadata and chunk header alignment headroom.
+		//! Validated against the actual chunk layout in Chunk::chunk_header_size().
+		static_assert(sizeof(uintptr_t) == 4 || sizeof(uintptr_t) == 8);
+		static constexpr uint32_t MemoryBlockUsableOffset = sizeof(uintptr_t) == 4 ? 12 : 40;
 
 		//! Returns the block size represented by an allocator size-class index.
 		//! \param sizeType Size-class index in the range supported by the allocator.
@@ -35602,15 +35754,19 @@ namespace gaia {
 			ChunkAllocatorPageStats stats[MemoryBlockSizeClasses];
 		};
 
-		using ChunkAllocator = core::dyn_singleton<detail::ChunkAllocatorImpl>;
+		using ChunkAllocator = ::gaia::mem::detail::arena_singleton<detail::ChunkAllocatorImpl>;
 
 		//! \cond INTERNAL
 		namespace detail {
+			static_assert(sizeof(MemoryBlockHeader) <= MemoryBlockUsableOffset);
+
 			struct MemoryPageHeader {
 				//! Pointer to data managed by page
 				void* m_data;
+				//! Owner state for the allocation arena that created this page
+				::gaia::mem::detail::ArenaState* m_arena;
 
-				MemoryPageHeader(void* ptr): m_data(ptr) {}
+				MemoryPageHeader(void* ptr, ::gaia::mem::detail::ArenaState* arena): m_data(ptr), m_arena(arena) {}
 			};
 
 			struct MemoryPage: MemoryPageHeader, cnt::fwd_llist_base<MemoryPage> {
@@ -35626,6 +35782,8 @@ namespace gaia {
 
 				//! Implicit list of blocks
 				BlockArray m_blocks;
+				//! Frees issued by non-owning threads, drained by the owner.
+				std::atomic_uint64_t m_remoteFreeMask{0};
 
 				//! Block size type, 0=8K, 1=16K, 2=32K, 3=64K-class blocks
 				uint32_t m_sizeType : 2;
@@ -35644,13 +35802,13 @@ namespace gaia {
 				uint64_t m_usedMask = 0;
 	#endif
 
-				MemoryPage(void* ptr, uint8_t sizeType):
-						MemoryPageHeader(ptr), m_sizeType(sizeType), m_blockCnt(0), m_usedBlocks(0), m_nextFreeBlock(0),
+				MemoryPage(void* ptr, uint8_t sizeType, ::gaia::mem::detail::ArenaState* arena):
+						MemoryPageHeader(ptr, arena), m_sizeType(sizeType), m_blockCnt(0), m_usedBlocks(0), m_nextFreeBlock(0),
 						m_freeBlocks(0) {
 	#if GAIA_ASSERT_ENABLED
-					static_assert(sizeof(MemoryPage) <= 72);
+					static_assert(sizeof(MemoryPage) <= 96);
 	#else
-					static_assert(sizeof(MemoryPage) <= 64);
+					static_assert(sizeof(MemoryPage) <= 88);
 	#endif
 				}
 
@@ -35760,6 +35918,30 @@ namespace gaia {
 
 					++m_freeBlocks;
 					--m_usedBlocks;
+				}
+
+				//! Queues a free issued by a thread that does not own this page.
+				void free_block_remote(void* pBlock) {
+					const auto* pMemoryBlock = (uint8_t*)pBlock - MemoryBlockUsableOffset;
+					const auto blckAddr = (uintptr_t)pMemoryBlock;
+					const auto dataAddr = (uintptr_t)m_data;
+					const auto blockIdx = (uint32_t)((blckAddr - dataAddr) / mem_block_size(m_sizeType));
+					GAIA_ASSERT(blockIdx < NBlocks);
+					const auto bit = uint64_t(1) << blockIdx;
+					const auto previous = m_remoteFreeMask.fetch_or(bit, std::memory_order_release);
+					GAIA_ASSERT((previous & bit) == 0 && "Double free or corrupted block state");
+				}
+
+				//! Applies frees queued by non-owning threads.
+				void drain_remote() {
+					const auto mask = m_remoteFreeMask.exchange(0, std::memory_order_acquire);
+					for (uint32_t blockIdx = 0; blockIdx < NBlocks; ++blockIdx) {
+						if ((mask & (uint64_t(1) << blockIdx)) == 0)
+							continue;
+						auto* pBlock =
+								(uint8_t*)m_data + blockIdx * mem_block_size(m_sizeType) + MemoryBlockUsableOffset;
+						free_block(pBlock);
+					}
 				}
 
 				GAIA_NODISCARD uint32_t used_blocks_cnt() const {
@@ -35885,14 +36067,33 @@ namespace gaia {
 
 				//! Container for pages storing various-sized chunks
 				MemoryPageContainer m_pages[MemoryBlockSizeClasses];
+				::gaia::mem::detail::ArenaState m_arena;
 
-				//! Release each page as soon as it becomes empty during teardown
+				//! When true, destruction has been requested
 				bool m_isDone = false;
 
 			private:
 				ChunkAllocatorImpl() = default;
 
+				void on_delete() {
+					flush(true);
+
+					// Make sure there are no leaks
+					auto memStats = stats();
+					for (const auto& s: memStats.stats) {
+						if (s.mem_total != 0) {
+							GAIA_ASSERT2(false, "ECS leaking memory");
+							GAIA_LOG_W("ECS leaking memory!");
+							diag();
+						}
+					}
+				}
+
 			public:
+				~ChunkAllocatorImpl() {
+					on_delete();
+				}
+
 				ChunkAllocatorImpl(ChunkAllocatorImpl&& world) = delete;
 				ChunkAllocatorImpl(const ChunkAllocatorImpl& world) = delete;
 				ChunkAllocatorImpl& operator=(ChunkAllocatorImpl&&) = delete;
@@ -35905,7 +36106,8 @@ namespace gaia {
 					if (bytesWanted == 0 || bytesWanted > MaxMemoryBlockSize)
 						return nullptr;
 
-					const ::gaia::mem::detail::ArenaLock arenaLock;
+					const ::gaia::mem::detail::ArenaLock arenaLock{m_arena};
+					drain_remote_frees();
 					const auto sizeType = mem_block_size_type(bytesWanted);
 					auto& container = m_pages[sizeType];
 
@@ -35942,7 +36144,6 @@ namespace gaia {
 					if (pBlock == nullptr)
 						return;
 
-					const ::gaia::mem::detail::ArenaLock arenaLock;
 					// Decode the page from the address
 					const auto& header = *(const MemoryBlockHeader*)((uint8_t*)pBlock - MemoryBlockUsableOffset);
 					const auto pageAddr = header.m_pageAddr;
@@ -35951,6 +36152,14 @@ namespace gaia {
 					GAIA_ASSERT(header.m_requestedBytes > 0);
 	#endif
 					auto* pPage = (MemoryPage*)pageAddr;
+					if (pPage->m_arena != &m_arena) {
+						pPage->free_block_remote(pBlock);
+						return;
+					}
+					const ::gaia::mem::detail::ArenaLock arenaLock{m_arena};
+					if (!arenaLock.owned())
+						return;
+					drain_remote_frees();
 					const auto prevState = state_for(*pPage);
 
 					auto& container = m_pages[pPage->m_sizeType];
@@ -35974,9 +36183,14 @@ namespace gaia {
 					move_page(container, pPage, prevState, state_for(*pPage));
 					verify();
 
-					if (m_isDone && pPage->empty()) {
-						container.pagesEmpty.unlink(pPage);
-						free_page(pPage);
+					// Special handling for the allocator signaled to destroy itself
+					if (m_isDone) {
+						if (pPage->empty()) {
+							container.pagesEmpty.unlink(pPage);
+							free_page(pPage);
+						}
+
+						try_delete_this();
 					}
 				}
 
@@ -35993,8 +36207,12 @@ namespace gaia {
 				//! Flushes unused memory.
 				//! Keeps a small, size-class-specific empty-page cache warm by default.
 				void flush(bool releaseAll = false) {
-					const ::gaia::mem::detail::ArenaLock arenaLock;
-					flush_unlocked(releaseAll);
+					const ::gaia::mem::detail::ArenaLock arenaLock{m_arena};
+					drain_remote_frees();
+					uint32_t i = 0;
+					for (auto& page: m_pages)
+						flushPages(page, i++, releaseAll);
+					verify();
 				}
 
 				//! Performs diagnostics of the memory used.
@@ -36033,17 +36251,37 @@ namespace gaia {
 				}
 
 			private:
+				void drain_remote_frees() {
+					for (auto& container: m_pages) {
+						for (auto it = container.pagesFull.begin(); it != container.pagesFull.end();) {
+							auto* pPage = &(*it);
+							++it;
+							pPage->drain_remote();
+							if (!pPage->full())
+								move_page(container, pPage, MemoryPageState::Full, state_for(*pPage));
+						}
+						for (auto it = container.pagesPartial.begin(); it != container.pagesPartial.end();) {
+							auto* pPage = &(*it);
+							++it;
+							pPage->drain_remote();
+							move_page(container, pPage, MemoryPageState::Partial, state_for(*pPage));
+						}
+						for (auto it = container.pagesEmpty.begin(); it != container.pagesEmpty.end(); ++it)
+							it->drain_remote();
+					}
+				}
+
 				static constexpr const char* s_strChunkAlloc_Chunk = "Chunk";
 				static constexpr const char* s_strChunkAlloc_MemPage = "MemoryPage";
 
-				static MemoryPage* alloc_page(uint8_t sizeType) {
+				MemoryPage* alloc_page(uint8_t sizeType) {
 					const uint32_t size = mem_block_size(sizeType) * MemoryPage::NBlocks;
 					auto* pPageData = mem::AllocHelper::alloc_alig<uint8_t>(s_strChunkAlloc_Chunk, MemoryBlockAlignment, size);
 					auto* pMemoryPage = mem::AllocHelper::alloc<MemoryPage>(s_strChunkAlloc_MemPage);
-					return new (pMemoryPage) MemoryPage(pPageData, sizeType);
+					return new (pMemoryPage) MemoryPage(pPageData, sizeType, &m_arena);
 				}
 
-				static void free_page(MemoryPage* pMemoryPage) {
+				void free_page(MemoryPage* pMemoryPage) {
 					GAIA_ASSERT(pMemoryPage != nullptr);
 
 					mem::AllocHelper::free_alig(s_strChunkAlloc_Chunk, pMemoryPage->m_data);
@@ -36051,19 +36289,17 @@ namespace gaia {
 					mem::AllocHelper::free(s_strChunkAlloc_MemPage, pMemoryPage);
 				}
 
-				//! Switch to immediate page release while preserving outstanding allocations.
 				void done() {
-					const ::gaia::mem::detail::ArenaLock arenaLock;
 					m_isDone = true;
-					flush_unlocked(true);
 				}
 
-				//! Flush cached pages under the caller’s arena guard.
-				void flush_unlocked(bool releaseAll) {
-					uint32_t i = 0;
-					for (auto& page: m_pages)
-						flushPages(page, i++, releaseAll);
-					verify();
+				void try_delete_this() {
+					// When there is nothing left, delete the allocator
+					bool allEmpty = true;
+					for (const auto& c: m_pages)
+						allEmpty = allEmpty && c.empty();
+					if (allEmpty)
+						delete this;
 				}
 
 				static constexpr uint32_t warm_pages_to_keep(uint32_t sizeType) {

@@ -4,16 +4,14 @@
 
 namespace gaia {
 	namespace core {
-		//! Process-wide arena with a stable address, including during static destruction.
+			//! Process-wide singleton with a stable address, including during static destruction.
 		//! At exit, done() releases cached pages and switches the arena to immediate reclamation.
 		//! Older static owners can still allocate and release blocks after that callback.
 		//! The arena itself has no destructor to race with these calls.
 		//!
-		//! \warning The instance is thread-local, not process-wide. Each thread owns its own object,
-		//!          so allocation arenas built on dyn_singleton (SmallBlockAllocator, ChunkAllocator,
-		//!          PagedAllocator) can be used by independent Worlds concurrently without a process-wide
-		//!          lock. This does not make structural mutation of one World thread-safe; a World and
-		//!          its allocations must remain on the owning thread.
+		//! \warning The instance is process-wide, not thread-local and not per-World. Allocator
+		//!          categories use their own owner-scoped holder; this generic singleton remains
+		//!          process-wide for other callers.
 		template <typename T>
 		class dyn_singleton final {
 			T m_obj{};
@@ -25,16 +23,11 @@ namespace gaia {
 			}
 
 		public:
-			//! Returns the calling thread's singleton object.
+			//! Returns the process-wide singleton object.
 			//! \return Reference to the singleton instance.
 			static T& get() noexcept {
-<<<<<<< HEAD
-				thread_local dyn_singleton<T> singleton;
+				static dyn_singleton<T> singleton;
 				return singleton.m_obj;
-=======
-				thread_local dyn_singleton<T> singleton;
-				return *singleton.m_obj;
->>>>>>> 34cf2534 (fix(mem): use thread-local allocation arenas)
 			}
 
 			dyn_singleton(dyn_singleton&& world) = delete;
