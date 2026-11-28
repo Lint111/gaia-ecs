@@ -32170,7 +32170,7 @@ namespace gaia {
 				return (DataStorageType)data.storage;
 			}
 
-			//! Raw identifier value.
+			//! Raw identifier value in this build's packed layout.
 			//! \return Raw 64-bit value.
 			GAIA_NODISCARD constexpr auto value() const noexcept {
 				return val;
@@ -32371,7 +32371,7 @@ namespace gaia {
 				return (data.pair | data.ent) == 0;
 			}
 
-			//! Raw identifier value.
+			//! Raw identifier value in this build's packed layout.
 			//! \return Raw 64-bit value.
 			GAIA_NODISCARD constexpr auto value() const noexcept {
 				return val;
@@ -32428,10 +32428,27 @@ namespace gaia {
 
 		//! \cond INTERNAL
 		namespace detail {
+			//! Component layout used before the fork widened the packed size and compressed alignment.
+			inline constexpr uint32_t LegacyComponentSizeMask = (1U << 13) - 1;
+
+			//! Encodes a descriptor that fits in the older 13-bit size and alignment fields.
+			GAIA_NODISCARD inline Identifier legacy_component_value(Component comp) noexcept {
+				return (Identifier)comp.id() | ((Identifier)comp.size() << 32) | ((Identifier)comp.alig() << 45) |
+							 ((Identifier)comp.storage_type() << 58) | ((Identifier)comp.soa() << 59);
+			}
+
+			//! Decodes an older snapshot word into the current metadata layout.
+			GAIA_NODISCARD inline Component decode_legacy_component(Identifier value) noexcept {
+				return Component(
+						(uint32_t)value, (uint32_t)(value >> 59), (uint32_t)(value >> 32) & LegacyComponentSizeMask,
+						(uint32_t)(value >> 45) & LegacyComponentSizeMask, (DataStorageType)((value >> 58) & 1));
+			}
+
 			struct EntityLoadRemapState {
 				uint32_t savedLastCoreComponentId = 0;
 				uint32_t currLastCoreComponentId = 0;
 				bool remapComponentIds = false;
+				bool legacyComponentValues = false;
 				bool active = false;
 			};
 
@@ -32445,11 +32462,12 @@ namespace gaia {
 				EntityLoadRemapState prev;
 
 				EntityLoadRemapGuard(
-						uint32_t savedLastCoreComponentId, uint32_t currLastCoreComponentId, bool remapComponentIds) noexcept:
-						prev(g_entityLoadRemapState) {
+						uint32_t savedLastCoreComponentId, uint32_t currLastCoreComponentId, bool remapComponentIds,
+						bool legacyComponentValues = false) noexcept: prev(g_entityLoadRemapState) {
 					g_entityLoadRemapState.savedLastCoreComponentId = savedLastCoreComponentId;
 					g_entityLoadRemapState.currLastCoreComponentId = currLastCoreComponentId;
 					g_entityLoadRemapState.remapComponentIds = remapComponentIds;
+					g_entityLoadRemapState.legacyComponentValues = legacyComponentValues;
 					g_entityLoadRemapState.active = true;
 				}
 
@@ -32529,7 +32547,12 @@ namespace gaia {
 		template <typename Serializer>
 		inline void Component::load(Serializer& s) {
 			s.load(val);
-			if (detail::g_entityLoadRemapState.active && detail::g_entityLoadRemapState.remapComponentIds)
+			const auto& state = detail::g_entityLoadRemapState;
+			if (!state.active)
+				return;
+			if (state.legacyComponentValues)
+				*this = detail::decode_legacy_component(val);
+			if (state.remapComponentIds)
 				data.id = detail::remap_loaded_entity_id(data.id);
 		}
 
@@ -77948,7 +77971,7 @@ namespace gaia {
 			}
 
 		private:
-			static constexpr uint32_t WorldSerializerVersion = 6;
+			static constexpr uint32_t WorldSerializerVersion = 7;
 #if GAIA_JSON_ENABLED
 			static constexpr uint32_t WorldSerializerJSONVersion = 1;
 #endif
@@ -77983,9 +78006,12 @@ namespace gaia {
 			//! \param s Source serializer.
 			//! \param savedLastCoreComponentId Last core component id stored in the snapshot.
 			//! \param currLastCoreComponentId Last core component id used by this runtime.
+			//! \param packedLayout Whether the snapshot can use the current packed words.
+			//! \param legacyLayout Whether the snapshot can use the original packed words.
 			//! \return True when chunk payloads can be loaded without changing their component meaning.
 			bool validate_component_layout(
-					ser::serializer& s, uint32_t savedLastCoreComponentId, uint32_t currLastCoreComponentId) const {
+					ser::serializer& s, uint32_t savedLastCoreComponentId, uint32_t currLastCoreComponentId, bool& packedLayout,
+					bool& legacyLayout) const {
 				uint32_t savedComponentCnt = 0;
 				s.load(savedComponentCnt);
 
@@ -78026,7 +78052,11 @@ namespace gaia {
 					expectedComponent.val = savedComponentValue;
 					expectedComponent.data.id =
 							detail::remap_loaded_entity_id(expectedComponent.id(), savedLastCoreComponentId, currLastCoreComponentId);
-					if (pItem->entity != expectedEntity || pItem->comp != expectedComponent) {
+					const auto comp = pItem->comp;
+					packedLayout &= comp == expectedComponent;
+					legacyLayout &= comp.size() <= detail::LegacyComponentSizeMask &&
+													detail::legacy_component_value(comp) == expectedComponent.val;
+					if (pItem->entity != expectedEntity || (!packedLayout && !legacyLayout)) {
 						GAIA_LOG_E(
 								"World snapshot component layout mismatch for '%.*s'. Register components in the same order and "
 								"with the same storage layout before loading.",
@@ -78036,6 +78066,29 @@ namespace gaia {
 				}
 
 				return true;
+			}
+
+			//! Resolves version 6 snapshots whose manifest contains only identically encoded descriptors.
+			//! The built-in Component's own descriptor distinguishes the two layouts after chunks are loaded.
+			void convert_ambiguous_component_layout() {
+				const auto component = GAIA_ID(Component);
+				const auto& expected = m_compCache.get(component).comp;
+				const auto saved = get<Component>(component);
+				if (saved == expected || saved.val != detail::legacy_component_value(expected))
+					return;
+
+				for (const auto* archetype: m_archetypes) {
+					for (auto* chunk: archetype->chunks()) {
+						for (const auto& rec: chunk->comp_rec_view()) {
+							if (rec.pItem == nullptr || rec.pItem->entity != component)
+								continue;
+							auto* values = static_cast<Component*>(static_cast<void*>(rec.pData));
+							GAIA_ASSERT(core::check_alignment(values));
+							for (auto& value: std::span(values, chunk->size()))
+								value = detail::decode_legacy_component(value.val);
+						}
+					}
+				}
 			}
 
 			//! Serializes every populated sparse component store in deterministic component and owner order.
@@ -78470,13 +78523,16 @@ namespace gaia {
 							currLastCoreComponentId);
 					return false;
 				}
-				if (version >= 6 && !validate_component_layout(s, lastCoreComponentId, currLastCoreComponentId))
+				bool packedLayout = version >= 6;
+				bool legacyLayout = version <= 6;
+				if (version >= 6 &&
+						!validate_component_layout(s, lastCoreComponentId, currLastCoreComponentId, packedLayout, legacyLayout))
 					return false;
 				// Install the append-only core-id remap for nested Entity::load() calls.
 				// This keeps the serializer API unchanged, at the cost of relying on
 				// scoped thread-local state instead of explicit serializer-local context.
 				const detail::EntityLoadRemapGuard entityLoadRemapGuard(
-						lastCoreComponentId, currLastCoreComponentId, version >= 5);
+						lastCoreComponentId, currLastCoreComponentId, version >= 5, legacyLayout && !packedLayout);
 				auto remapLoadedEntityId = [&](uint32_t id) {
 					return detail::remap_loaded_entity_id(id, lastCoreComponentId, currLastCoreComponentId);
 				};
@@ -78626,7 +78682,10 @@ namespace gaia {
 					}
 				}
 
-				if (version < WorldSerializerVersion) {
+				if (packedLayout && legacyLayout)
+					convert_ambiguous_component_layout();
+
+				if (version < 6) {
 					for (const auto& [entityId, pItem]: m_compCache.m_compByEntityId) {
 						(void)entityId;
 						GAIA_ASSERT(pItem != nullptr);

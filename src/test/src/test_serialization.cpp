@@ -4398,3 +4398,66 @@ TEST_CASE("Serialization - entities referenced by SafeEntity") {
 	}
 }
 #endif
+
+TEST_CASE("Serialization - v6 snapshots retain both Component layouts") {
+	//! Packs the format used before the fork's 16-bit size field.
+	const auto legacyValue = [](ecs::Component comp) {
+		return (ecs::Identifier)comp.id() | ((ecs::Identifier)comp.size() << 32) |
+					 ((ecs::Identifier)comp.alig() << 45) | ((ecs::Identifier)comp.storage_type() << 58) |
+					 ((ecs::Identifier)comp.soa() << 59);
+	};
+
+	for (const bool sized: {false, true}) {
+		for (const bool legacy: {false, true}) {
+			ecs::World in;
+			ecs::World out;
+			const auto tag = in.add<Empty>().entity;
+			(void)out.add<Empty>();
+			if (sized) {
+				(void)in.add<Position>();
+				(void)out.add<Position>();
+			}
+			const auto entity = in.add();
+			in.add(entity, tag);
+			if (sized)
+				in.add<Position>(entity, {3.0f, 4.0f, 5.0f});
+			if (legacy) {
+				in.query().all<ecs::Component&>().each([&](ecs::Component& value) {
+					value.val = legacyValue(value);
+				});
+			}
+
+			ser::bin_stream buffer;
+			auto stream = ser::make_serializer(buffer);
+			in.set_serializer(stream);
+			in.save();
+			stream.seek(0);
+			stream.save(uint32_t{6});
+			uint32_t coreBoundary = 0;
+			stream.load(coreBoundary);
+			uint32_t components = 0;
+			stream.load(components);
+			GAIA_FOR(components) {
+				ecs::Identifier entityValue = 0;
+				stream.load(entityValue);
+				const auto componentPos = stream.tell();
+				ecs::Component component{};
+				stream.load(component.val);
+				if (legacy) {
+					stream.seek(componentPos);
+					stream.save(legacyValue(component));
+				}
+				uint32_t nameLength = 0;
+				stream.load(nameLength);
+				stream.seek(stream.tell() + nameLength);
+			}
+
+			REQUIRE(out.load(stream));
+			CHECK(out.has(entity, tag));
+			const auto core = ecs::GAIA_ID(Component);
+			CHECK(out.get<ecs::Component>(core) == out.comp_cache().get(core).comp);
+			if (sized)
+				CHECK(out.get<Position>(entity).z == doctest::Approx(5.0));
+		}
+	}
+}

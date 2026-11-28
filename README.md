@@ -3988,6 +3988,8 @@ Semantic JSON loading is best-effort: components should already be registered, a
 
 Binary `World::save` / `World::load` (and the `"binary"` payload inside JSON) is an exact copy of a saved world. Register the same user components, in the same order, with the same names and the same storage, then call `load()`. If you added, removed, renamed, reordered, or resized a component, `load()` returns false and does not change the target world. That check exists so two components of the same size cannot silently swap their data. Gaia's built-in components can still differ: extra built-in ids in this build are remapped, including ids stored in `Component` values. To load data after your component list has changed, use semantic JSON. It skips unknown or unsupported content and reports it through `JsonDiagnostics`.
 
+Binary snapshots written by this fork use version 7. The reader accepts earlier version 6 snapshots with either the original Component packing or this fork's size and alignment packing when the registered component layout matches. `Component::value()` exposes the encoding used by the build. Use the descriptor accessors for size, alignment, storage and SoA field count.
+
 ```cpp
 ecs::World world0;
 // Register components
