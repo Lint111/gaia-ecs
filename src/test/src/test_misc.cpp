@@ -5268,3 +5268,27 @@ TEST_CASE("Multiple worlds") {
 	});
 	CHECK(c == 1);
 }
+
+TEST_CASE("Reflection - aggregate arity includes a required trailing member") {
+	struct Required {
+		int value;
+		explicit Required(int input): value(input) {}
+	};
+	struct Aggregate {
+		int first;
+		Required last;
+	};
+
+	const Aggregate value{5, Required{9}};
+	CHECK(meta::struct_member_count<Aggregate>() == 2);
+	const auto tuple = meta::struct_to_tuple(value);
+	CHECK(std::get<0>(tuple) == 5);
+	CHECK(std::get<1>(tuple).value == 9);
+	CHECK(meta::each_member(value, [](int first, const Required& last) { return first + last.value; }) == 14);
+
+	struct DefaultArray {
+		Required items[3] = {Required{1}, Required{2}, Required{3}};
+	};
+	//! Brace elision accepts zero and three initializers. One or two leave a required element omitted.
+	CHECK(meta::struct_member_count<DefaultArray>() == 3);
+}
