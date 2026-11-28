@@ -77,6 +77,10 @@ void custom_log_line_func(gaia::util::LogLevel level, const char* msg) {
 void custom_log_flush_func() {}
 
 TEST_CASE("logging") {
+	const auto oldLine = util::detail::g_log_line_func;
+	const auto oldFlush = util::detail::g_log_flush_func;
+	const auto oldLevels = util::g_logLevelMask;
+
 	gaia::util::log_enable(util::LogLevel::Debug, false);
 	gaia::util::log_enable(util::LogLevel::Info, false);
 	gaia::util::log_enable(util::LogLevel::Warning, false);
@@ -127,6 +131,10 @@ TEST_CASE("logging") {
 	gaia::util::log_flush();
 	gaia::util::set_log_flush_func(nullptr);
 	gaia::util::log_flush();
+
+	gaia::util::set_log_line_func(oldLine);
+	gaia::util::set_log_flush_func(oldFlush);
+	gaia::util::g_logLevelMask = oldLevels;
 }
 
 //------------------------------------------------------------------------------
