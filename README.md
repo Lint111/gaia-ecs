@@ -4519,7 +4519,7 @@ Relocation into raw AoS storage uses `mem::move_ctor_elements`, which constructs
 
 Do not mutate the same World from two threads at once. Running queries and systems in parallel inside one World is fine.
 
-Independent Worlds can allocate concurrently with the default configuration. `mem::SmallBlockAllocator`, `ecs::ChunkAllocator`, and each `mem::PagedAllocator` specialization keep allocation arenas per allocating thread. Blocks can be freed from any thread, including after their allocating thread exits. An active arena processes queued foreign frees on allocator operations and during maintenance. At thread exit it releases idle pages, and the last outstanding free releases the retired arena.
+Independent Worlds can allocate concurrently with the default configuration. `mem::SmallBlockAllocator`, `ecs::ChunkAllocator`, and each `mem::PagedAllocator` specialization keep allocation arenas per allocating thread. Blocks can be freed from any thread, including after their allocating thread exits. An active arena processes queued foreign frees on allocator operations and during maintenance. At thread exit it releases idle pages, and the last outstanding free releases the retired arena. Allocator categories share the thread's exit state. An allocation made during teardown keeps its temporary arena alive until its last block is freed.
 
 Explicit `flush()` drains foreign frees and trims idle pages across the allocator's arenas. `flush(true)` releases every idle chunk or small-block page. By default chunk flush retains up to one idle page in each of the 8 KiB and 16 KiB classes per active arena. World cleanup trims its local chunk arena. `stats()` reports the calling thread's arena, and `diag()` reports totals across arenas.
 

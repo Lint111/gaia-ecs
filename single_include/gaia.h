@@ -7860,10 +7860,13 @@ namespace gaia {
 			class ArenaState {
 				template <typename>
 				friend class ArenaRegistry;
+				friend class ArenaThreadOwner;
 
 				//! Aligned blocks leave this value available to mark a retired arena.
 				static constexpr uintptr_t Closed = 1;
 				std::atomic_uintptr_t m_remote{0};
+				ArenaState* m_ownerNext = nullptr;
+				void (*m_retireOwner)(ArenaState&) = nullptr;
 #if GAIA_ALLOC_ARENA_LOCK
 				inline static mt::SpinLock m_gate;
 #else
@@ -7898,6 +7901,53 @@ namespace gaia {
 				}
 			};
 
+			//! Retires a thread's arenas together so late destructors share one exit marker across categories.
+			class ArenaThreadOwner {
+				inline static thread_local ArenaState* s_arenas = nullptr;
+				inline static thread_local bool s_exited = false;
+
+				static void retire_all() {
+					s_exited = true;
+					while (s_arenas != nullptr) {
+						auto* arena = s_arenas;
+						s_arenas = arena->m_ownerNext;
+						arena->m_retireOwner(*arena);
+					}
+				}
+
+				struct ExitGuard {
+					~ExitGuard() {
+						retire_all();
+					}
+				};
+
+				static void arm_thread_exit() {
+					thread_local ExitGuard threadExit;
+					(void)&threadExit;
+				}
+
+				//! Arms the initialization thread even when it first allocates during static teardown.
+				struct ProcessExitGuard: ExitGuard {
+					ProcessExitGuard() {
+						arm_thread_exit();
+					}
+				};
+				inline static ProcessExitGuard s_processExit;
+
+			public:
+				static bool exited() {
+					return s_exited;
+				}
+
+				static void add(ArenaState& arena, void (*retireOwner)(ArenaState&)) {
+					(void)&s_processExit;
+					arm_thread_exit();
+					arena.m_retireOwner = retireOwner;
+					arena.m_ownerNext = s_arenas;
+					s_arenas = &arena;
+				}
+			};
+
 			//! Provides a stateless allocator entry point, including for frees during TLS or static teardown.
 			template <typename T>
 			class arena_singleton final {
@@ -7917,20 +7967,6 @@ namespace gaia {
 				inline static cnt::fwd_llist<Arena> s_arenas;
 				//! Only the owning thread reads this TLS slot. The live arena address is the owner identity.
 				inline static thread_local Arena* s_current = nullptr;
-				inline static thread_local bool s_ownerExited = false;
-
-				struct ThreadOwner {
-					ThreadOwner() {
-						s_current = create();
-					}
-
-					~ThreadOwner() {
-						auto* arena = s_current;
-						s_current = nullptr;
-						s_ownerExited = true;
-						retire(*arena);
-					}
-				};
 
 				static Arena* create() {
 					auto* arena = new Arena();
@@ -7984,7 +8020,7 @@ namespace gaia {
 				}
 
 				static void* alloc_slow(uint32_t size) {
-					if (s_ownerExited) {
+					if (ArenaThreadOwner::exited()) {
 						//! A late destructor can still allocate. Its block keeps the temporary arena alive.
 						auto* arena = create();
 						auto* block = alloc_local(*arena, size);
@@ -7992,7 +8028,11 @@ namespace gaia {
 						return block;
 					}
 
-					thread_local ThreadOwner owner;
+					s_current = create();
+					ArenaThreadOwner::add(*s_current, [](ArenaState& state) {
+						s_current = nullptr;
+						retire(static_cast<Arena&>(state));
+					});
 					return alloc_local(*s_current, size);
 				}
 

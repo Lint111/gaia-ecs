@@ -175,3 +175,9 @@ foreach(scenario IN ITEMS
 			"-DEXECUTABLE=$<TARGET_FILE:gaia_test_query_access_assert>" "-DSCENARIO=${scenario}"
 			-P "${CMAKE_CURRENT_SOURCE_DIR}/expect_query_access_assert.cmake")
 endforeach()
+
+add_executable(gaia_test_storage_process src/test_storage_process.cpp)
+target_link_libraries(gaia_test_storage_process PRIVATE Threads::Threads)
+target_include_directories(gaia_test_storage_process PRIVATE ${PROJECT_SOURCE_DIR}/include)
+target_compile_definitions(gaia_test_storage_process PRIVATE GAIA_ECS_TEST_HOOKS=1)
+add_test(NAME gaia_test_arena_exit COMMAND gaia_test_storage_process arena-exit)
