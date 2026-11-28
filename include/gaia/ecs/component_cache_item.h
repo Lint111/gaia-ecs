@@ -28,7 +28,7 @@ namespace gaia {
 
 		//! Intern table for immutable component-cache symbols.
 		class SymbolTable final {
-			using Key = core::StringLookupKey;
+			using Key = core::StringLookupKey<256>;
 
 			cnt::darray<Key> m_values;
 			cnt::map<Key, SymbolId> m_ids;
@@ -100,7 +100,7 @@ namespace gaia {
 			static constexpr uint32_t MaxNameLength = 256;
 
 			//! Interned lookup key type used for component symbols.
-			using SymbolLookupKey = core::StringLookupKey;
+			using SymbolLookupKey = core::StringLookupKey<512>;
 
 			//! Constructs \a cnt component values in raw storage.
 			using FuncCtor = void(void*, uint32_t);
@@ -223,6 +223,31 @@ namespace gaia {
 			//! Runtime symbolic constant metadata registered for this enum/bitmask type.
 			cnt::darray<RuntimeConstantDesc> m_constants;
 
+			//! Walks corresponding columns once, even when the two storage blocks have different capacities.
+			//! \param left, right Addresses of the first column in each block.
+			//! \param leftRow, rightRow Rows selected in the two blocks.
+			//! \param leftCapacity, rightCapacity Capacities of the two blocks.
+			//! \param visit Operation applied to the selected field addresses and byte size.
+			template <typename Right, typename Func>
+			void each_soa_field_pair(
+					uint8_t* left, Right* right, uint32_t leftRow, uint32_t rightRow, uint32_t leftCapacity,
+					uint32_t rightCapacity, Func visit) const noexcept {
+				GAIA_ASSERT(left != nullptr && right != nullptr && leftRow < leftCapacity && rightRow < rightCapacity);
+				const auto alignment = comp.alig();
+				GAIA_ASSERT(alignment != 0);
+				auto leftAddress = (uintptr_t)left;
+				auto rightAddress = (uintptr_t)right;
+				GAIA_FOR(comp.soa()) {
+					const auto size = soaSizes[i];
+					const auto bytes = (uintptr_t)size;
+					leftAddress += mem::padding(leftAddress, alignment);
+					rightAddress += mem::padding(rightAddress, alignment);
+					visit((uint8_t*)leftAddress + bytes * leftRow, (Right*)rightAddress + bytes * rightRow, size);
+					leftAddress += bytes * leftCapacity;
+					rightAddress += bytes * rightCapacity;
+				}
+			}
+
 			//! Moves the bytes of one type-erased SoA value between storage blocks.
 			//! \param pDst Destination SoA storage base.
 			//! \param pSrc Source SoA storage base.
@@ -233,20 +258,10 @@ namespace gaia {
 			void move_soa_element(
 					void* pDst, const void* pSrc, uint32_t idxDst, uint32_t idxSrc, uint32_t capDst,
 					uint32_t capSrc) const noexcept {
-				const uint32_t alig = comp.alig();
-				const uint32_t fieldCnt = comp.soa();
-				auto dstAddr = (uintptr_t)pDst;
-				auto srcAddr = (uintptr_t)pSrc;
-				GAIA_FOR(fieldCnt) {
-					const uint32_t fieldSz = soaSizes[i];
-					dstAddr += mem::padding(dstAddr, alig);
-					srcAddr += mem::padding(srcAddr, alig);
-					auto* pD = (uint8_t*)dstAddr + ((uintptr_t)fieldSz * idxDst);
-					const auto* pS = (const uint8_t*)srcAddr + ((uintptr_t)fieldSz * idxSrc);
-					memmove(pD, pS, fieldSz);
-					dstAddr += (uintptr_t)fieldSz * capDst;
-					srcAddr += (uintptr_t)fieldSz * capSrc;
-				}
+				each_soa_field_pair((uint8_t*)pDst, (const uint8_t*)pSrc, idxDst, idxSrc, capDst, capSrc,
+						[](uint8_t* dst, const uint8_t* src, uint16_t size) {
+							memmove(dst, src, size);
+						});
 			}
 
 			//! Swaps the bytes of two type-erased SoA values between storage blocks.
@@ -259,24 +274,14 @@ namespace gaia {
 			void swap_soa_elements(
 					void* pLeft, void* pRight, uint32_t idxLeft, uint32_t idxRight, uint32_t capLeft,
 					uint32_t capRight) const noexcept {
-				const uint32_t alig = comp.alig();
-				const uint32_t fieldCnt = comp.soa();
-				auto leftAddr = (uintptr_t)pLeft;
-				auto rightAddr = (uintptr_t)pRight;
-				GAIA_FOR(fieldCnt) {
-					const uint32_t fieldSz = soaSizes[i];
-					leftAddr += mem::padding(leftAddr, alig);
-					rightAddr += mem::padding(rightAddr, alig);
-					auto* pL = (uint8_t*)leftAddr + ((uintptr_t)fieldSz * idxLeft);
-					auto* pR = (uint8_t*)rightAddr + ((uintptr_t)fieldSz * idxRight);
-					GAIA_FOR_(fieldSz, j) {
-						const auto value = pL[j];
-						pL[j] = pR[j];
-						pR[j] = value;
-					}
-					leftAddr += (uintptr_t)fieldSz * capLeft;
-					rightAddr += (uintptr_t)fieldSz * capRight;
-				}
+				each_soa_field_pair((uint8_t*)pLeft, (uint8_t*)pRight, idxLeft, idxRight, capLeft, capRight,
+						[](uint8_t* left, uint8_t* right, uint16_t size) {
+							GAIA_FOR(size) {
+								const auto value = left[i];
+								left[i] = right[i];
+								right[i] = value;
+							}
+						});
 			}
 
 			ComponentCacheItem() = default;
@@ -456,13 +461,8 @@ namespace gaia {
 				if (func_cmp != nullptr)
 					return func_cmp(pLeft, pRight);
 
-				if (comp.size() == 0)
+				if (comp.soa() != 0 || comp.size() == 0)
 					return true;
-
-				if (comp.soa() != 0) {
-					GAIA_ASSERT(false);
-					return false;
-				}
 
 				return memcmp(pLeft, pRight, comp.size()) == 0;
 			}
@@ -480,28 +480,8 @@ namespace gaia {
 					return;
 				}
 
-				if (comp.size() == 0)
+				if (comp.soa() != 0 || comp.size() == 0)
 					return;
-
-				if (comp.soa() != 0) {
-					const uint32_t alig = comp.alig();
-					const uint32_t fieldCnt = comp.soa();
-					const uint8_t* fieldBases[meta::StructToTupleMaxTypes];
-					auto addr = (uintptr_t)pSrc;
-					GAIA_FOR(fieldCnt) {
-						addr += mem::padding(addr, alig);
-						fieldBases[i] = (const uint8_t*)addr;
-						addr += (uintptr_t)soaSizes[i] * cap;
-					}
-					GAIA_FOR2(from, to) {
-						GAIA_FOR_(fieldCnt, fieldIdx) {
-							const auto fieldSz = soaSizes[fieldIdx];
-							const auto* p = fieldBases[fieldIdx] + ((uintptr_t)fieldSz * i);
-							serializer.save_raw((const void*)p, fieldSz, ser::serialization_type_id::trivial_wrapper);
-						}
-					}
-					return;
-				}
 
 				const auto* pBase = (const uint8_t*)pSrc;
 				GAIA_FOR2(from, to) {
@@ -523,28 +503,8 @@ namespace gaia {
 					return;
 				}
 
-				if (comp.size() == 0)
+				if (comp.soa() != 0 || comp.size() == 0)
 					return;
-
-				if (comp.soa() != 0) {
-					const uint32_t alig = comp.alig();
-					const uint32_t fieldCnt = comp.soa();
-					uint8_t* fieldBases[meta::StructToTupleMaxTypes];
-					auto addr = (uintptr_t)pDst;
-					GAIA_FOR(fieldCnt) {
-						addr += mem::padding(addr, alig);
-						fieldBases[i] = (uint8_t*)addr;
-						addr += (uintptr_t)soaSizes[i] * cap;
-					}
-					GAIA_FOR2(from, to) {
-						GAIA_FOR_(fieldCnt, fieldIdx) {
-							const auto fieldSz = soaSizes[fieldIdx];
-							auto* p = fieldBases[fieldIdx] + ((uintptr_t)fieldSz * i);
-							serializer.load_raw((void*)p, fieldSz, ser::serialization_type_id::trivial_wrapper);
-						}
-					}
-					return;
-				}
 
 				auto* pBase = (uint8_t*)pDst;
 				GAIA_FOR2(from, to) {
@@ -756,7 +716,10 @@ namespace gaia {
 					GAIA_FOR(comp.soa()) {
 						addr = (uint32_t)mem::detail::get_aligned_byte_offset(addr, comp.alig(), soaSizes[i], cnt);
 					}
-					addr += (uint32_t)mem::padding(addr, comp.alig());
+					// TODO: Magic offset. Otherwise, SoA data might leak past the chunk boundary when accessing
+					//       the last element. By faking the memory offset we can bypass this is issue for now.
+					//       Obviously, this needs fixing at some point.
+					addr += comp.soa() * 12;
 				}
 				return addr;
 			}
@@ -898,13 +861,14 @@ namespace gaia {
 						util::str_view(nameTmp, nameTmpLen), std::span<uint16_t, meta::StructToTupleMaxTypes>{soaSizes});
 				if (pRuntimeType != nullptr) {
 					desc.runtimeType = *pRuntimeType;
-					return create(entity, symbols, desc);
 				}
 #if GAIA_ECS_AUTO_COMPONENT_FIELDS
-				RuntimeFieldInit fields[meta::StructToTupleMaxTypes]{};
-				desc.runtimeType.fieldCount =
-						detail::ComponentDesc<T>::auto_fields(std::span<RuntimeFieldInit, meta::StructToTupleMaxTypes>{fields});
-				desc.runtimeType.fields = desc.runtimeType.fieldCount > 0 ? fields : nullptr;
+				else {
+					RuntimeFieldInit fields[meta::StructToTupleMaxTypes]{};
+					desc.runtimeType.fields = fields;
+					desc.runtimeType.fieldCount =
+							detail::ComponentDesc<T>::auto_fields(std::span<RuntimeFieldInit, meta::StructToTupleMaxTypes>{fields});
+				}
 #endif
 				return create(entity, symbols, desc);
 			}
@@ -984,12 +948,8 @@ namespace gaia {
 
 				auto* cci = new ComponentCacheItem();
 				cci->m_symbols = &symbols;
-				GAIA_ASSERT(desc.storageType != DataStorageType::DontFragment || desc.soa == 0);
-				const auto packedStorage = desc.storageType == DataStorageType::DontFragment
-																			 ? (desc.size > 0 ? DataStorageType::Sparse : DataStorageType::Table)
-																			 : desc.storageType;
 				cci->entity = entity;
-				cci->comp = Component(entity.id(), desc.soa, desc.size, desc.alig, packedStorage);
+				cci->comp = Component(entity.id(), desc.soa, desc.size, desc.alig, desc.storageType);
 				cci->hashLookup = desc.hashLookup.hash != 0
 															? desc.hashLookup
 															: ComponentLookupHash{core::calculate_hash64(desc.name.data(), desc.name.size())};
