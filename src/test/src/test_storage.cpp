@@ -3359,3 +3359,48 @@ TEST_CASE("Over-aligned runtime table component stays aligned across archetype m
 		CHECK(((const uint8_t*)view.data)[0] == (uint8_t)i);
 	}
 }
+
+TEST_CASE("Storage - erased SoA moves and swaps account for padding and capacity") {
+	ecs::World world;
+	constexpr uint32_t Fields = 31;
+	uint16_t sizes[Fields]{};
+	uint32_t payloadSize = 0;
+	GAIA_FOR(Fields) {
+		sizes[i] = (uint16_t)(1 + i % 8);
+		payloadSize += sizes[i];
+	}
+
+	ecs::ComponentDesc desc;
+	desc.name = "ErasedSoA31";
+	desc.size = payloadSize;
+	desc.alig = 8;
+	desc.soa = Fields;
+	desc.pSoaSizes = sizes;
+	const auto& item = world.add(desc);
+
+	alignas(64) uint8_t first[2048]{};
+	alignas(64) uint8_t second[2048]{};
+	constexpr uint32_t FirstCapacity = 4;
+	constexpr uint32_t SecondCapacity = 9;
+	const std::span<const uint16_t> columns(sizes, Fields);
+	using View = mem::data_view_policy_soa_erased;
+
+	GAIA_FOR(Fields) {
+		std::memset(View::set(first, desc.alig, columns, i, 1, FirstCapacity), (int)i + 1, sizes[i]);
+		std::memset(View::set(second, desc.alig, columns, i, 5, SecondCapacity), (int)i + 64, sizes[i]);
+	}
+
+	item.move(second, first, 3, 1, SecondCapacity, FirstCapacity);
+	item.swap(first, second, 1, 5, FirstCapacity, SecondCapacity);
+
+	GAIA_FOR(Fields) {
+		const auto* copied = View::get(second, desc.alig, columns, i, 3, SecondCapacity);
+		const auto* swappedFirst = View::get(first, desc.alig, columns, i, 1, FirstCapacity);
+		const auto* swappedSecond = View::get(second, desc.alig, columns, i, 5, SecondCapacity);
+		GAIA_FOR_(sizes[i], j) {
+			CHECK(copied[j] == i + 1);
+			CHECK(swappedFirst[j] == i + 64);
+			CHECK(swappedSecond[j] == i + 1);
+		}
+	}
+}

@@ -223,6 +223,31 @@ namespace gaia {
 			//! Runtime symbolic constant metadata registered for this enum/bitmask type.
 			cnt::darray<RuntimeConstantDesc> m_constants;
 
+			//! Walks corresponding columns once, even when the two storage blocks have different capacities.
+			//! \param left, right Addresses of the first column in each block.
+			//! \param leftRow, rightRow Rows selected in the two blocks.
+			//! \param leftCapacity, rightCapacity Capacities of the two blocks.
+			//! \param visit Operation applied to the selected field addresses and byte size.
+			template <typename Right, typename Func>
+			void each_soa_field_pair(
+					uint8_t* left, Right* right, uint32_t leftRow, uint32_t rightRow, uint32_t leftCapacity,
+					uint32_t rightCapacity, Func visit) const noexcept {
+				GAIA_ASSERT(left != nullptr && right != nullptr && leftRow < leftCapacity && rightRow < rightCapacity);
+				const auto alignment = comp.alig();
+				GAIA_ASSERT(alignment != 0);
+				auto leftAddress = (uintptr_t)left;
+				auto rightAddress = (uintptr_t)right;
+				GAIA_FOR(comp.soa()) {
+					const auto size = soaSizes[i];
+					const auto bytes = (uintptr_t)size;
+					leftAddress += mem::padding(leftAddress, alignment);
+					rightAddress += mem::padding(rightAddress, alignment);
+					visit((uint8_t*)leftAddress + bytes * leftRow, (Right*)rightAddress + bytes * rightRow, size);
+					leftAddress += bytes * leftCapacity;
+					rightAddress += bytes * rightCapacity;
+				}
+			}
+
 			//! Moves the bytes of one type-erased SoA value between storage blocks.
 			//! \param pDst Destination SoA storage base.
 			//! \param pSrc Source SoA storage base.
@@ -233,12 +258,10 @@ namespace gaia {
 			void move_soa_element(
 					void* pDst, const void* pSrc, uint32_t idxDst, uint32_t idxSrc, uint32_t capDst,
 					uint32_t capSrc) const noexcept {
-				const std::span<const uint16_t> fieldSizes{soaSizes, comp.soa()};
-				GAIA_FOR(comp.soa()) {
-					auto* pD = mem::data_view_policy_soa_erased::set(pDst, comp.alig(), fieldSizes, i, idxDst, capDst);
-					const auto* pS = mem::data_view_policy_soa_erased::get(pSrc, comp.alig(), fieldSizes, i, idxSrc, capSrc);
-					memmove(pD, pS, soaSizes[i]);
-				}
+				each_soa_field_pair((uint8_t*)pDst, (const uint8_t*)pSrc, idxDst, idxSrc, capDst, capSrc,
+						[](uint8_t* dst, const uint8_t* src, uint16_t size) {
+							memmove(dst, src, size);
+						});
 			}
 
 			//! Swaps the bytes of two type-erased SoA values between storage blocks.
@@ -251,16 +274,14 @@ namespace gaia {
 			void swap_soa_elements(
 					void* pLeft, void* pRight, uint32_t idxLeft, uint32_t idxRight, uint32_t capLeft,
 					uint32_t capRight) const noexcept {
-				const std::span<const uint16_t> fieldSizes{soaSizes, comp.soa()};
-				GAIA_FOR(comp.soa()) {
-					auto* pL = mem::data_view_policy_soa_erased::set(pLeft, comp.alig(), fieldSizes, i, idxLeft, capLeft);
-					auto* pR = mem::data_view_policy_soa_erased::set(pRight, comp.alig(), fieldSizes, i, idxRight, capRight);
-					GAIA_FOR_(soaSizes[i], j) {
-						const auto value = pL[j];
-						pL[j] = pR[j];
-						pR[j] = value;
-					}
-				}
+				each_soa_field_pair((uint8_t*)pLeft, (uint8_t*)pRight, idxLeft, idxRight, capLeft, capRight,
+						[](uint8_t* left, uint8_t* right, uint16_t size) {
+							GAIA_FOR(size) {
+								const auto value = left[i];
+								left[i] = right[i];
+								right[i] = value;
+							}
+						});
 			}
 
 			ComponentCacheItem() = default;

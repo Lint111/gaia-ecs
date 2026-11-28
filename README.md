@@ -3651,6 +3651,8 @@ q.each([](ecs::Iter& it) {
 });
 ```
 
+Whole-value SoA reads and assignments materialize member values. The `get<N>()` and `set<N>()` field views access individual columns directly when a component has large members.
+
 You can even use SIMD intrinsics now without a worry.
 Note, this is just an example not an optimal way to rewrite the loop.
 Also, most compilers will auto-vectorize this code in release builds anyway.
