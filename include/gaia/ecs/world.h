@@ -18320,7 +18320,7 @@ namespace gaia {
 				detail::exec_pool_destroy(m_pDefaultExecPool);
 
 #if GAIA_ECS_CHUNK_ALLOCATOR
-				ChunkAllocator::get().flush();
+				ChunkAllocator::get().flush_local();
 #endif
 			}
 
