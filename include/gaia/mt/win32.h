@@ -21,6 +21,7 @@ __declspec(dllimport) void* __stdcall CreateSemaphoreExW(
 __declspec(dllimport) int __stdcall ReleaseSemaphore(void* hSemaphore, long lReleaseCount, long* lpPreviousCount);
 __declspec(dllimport) unsigned long __stdcall WaitForSingleObject(void* hHandle, unsigned long dwMilliseconds);
 __declspec(dllimport) int __stdcall CloseHandle(void* hObject);
+__declspec(dllimport) void* __stdcall GetCurrentThread();
 __declspec(dllimport) HINSTANCE__* __stdcall GetModuleHandleA(const char* lpModuleName);
 __declspec(dllimport) intptr_t(__stdcall* __stdcall GetProcAddress(HINSTANCE__* hModule, const char* lpProcName))();
 }

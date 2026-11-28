@@ -252,9 +252,9 @@ namespace gaia {
 				m_workersCnt[0] = count + 1; // Main thread is always a priority worker
 				m_workersCnt[1] = m_workerThreadsCnt[1];
 
-				// Create a new set of high and low priority threads (if any)
-				create_worker_threads(workerIdx, JobPriority::High, m_workerThreadsCnt[0]);
-				create_worker_threads(workerIdx, JobPriority::Low, m_workerThreadsCnt[1]);
+				prepare_worker_contexts(workerIdx, count);
+				for (uint32_t i = 0; i < m_frameWorkersCnt; ++i)
+					create_thread(workerIdx++);
 			}
 
 			//! Updates the number of worker threads participating at low priority workloads.
@@ -262,15 +262,7 @@ namespace gaia {
 			//! \param count Requested number of low priority workers.
 			//! \warning All jobs are finished first before threads are recreated.
 			void set_workers_low_prio_inter(uint32_t& workerIdx, uint32_t count) {
-				const uint32_t realCnt = gaia::core::get_min(count, m_frameWorkersCnt);
-				m_workerThreadsCnt[0] = m_frameWorkersCnt - realCnt;
-				m_workerThreadsCnt[1] = realCnt;
-				m_workersCnt[0] = m_workerThreadsCnt[0] + 1; // Main thread is always a priority worker
-				m_workersCnt[1] = m_workerThreadsCnt[1];
-
-				// Create a new set of high and low priority threads (if any)
-				create_worker_threads(workerIdx, JobPriority::High, m_workerThreadsCnt[0]);
-				create_worker_threads(workerIdx, JobPriority::Low, m_workerThreadsCnt[1]);
+				set_workers_high_prio_inter(workerIdx, m_frameWorkersCnt - core::get_min(count, m_frameWorkersCnt));
 			}
 
 			//! Updates the number of worker threads participating at high priority workloads
@@ -1075,26 +1067,30 @@ namespace gaia {
 				return nullptr;
 			}
 
-			//! Creates a thread
-			//! \param workerIdx Worker index
-			//! \param prio Priority used for the thread
-			//! \param background True when creating a background worker
-			void create_thread(uint32_t workerIdx, JobPriority prio, bool background) {
-				// Idx 0 is reserved for the main thread
-				GAIA_ASSERT(workerIdx > 0);
+			//! Initializes all peer contexts before any worker can inspect the stealing candidates.
+			void prepare_worker_contexts(uint32_t first, uint32_t highCount) {
+				GAIA_FOR2(first, m_workersCtx.size()) {
+					auto& ctx = m_workersCtx[i];
+					ctx.tp = this;
+					ctx.workerIdx = i;
+					ctx.prio = i - first < highCount ? JobPriority::High : JobPriority::Low;
+					ctx.background = i - first >= m_frameWorkersCnt;
+					ctx.threadCreated = false;
+				}
+			}
 
+			//! Launches the worker at a prepared context index.
+			//! \param workerIdx Worker index.
+			void create_thread(uint32_t workerIdx) {
+				GAIA_ASSERT(workerIdx > 0);
 				auto& ctx = m_workersCtx[workerIdx];
-				ctx.tp = this;
-				ctx.workerIdx = workerIdx;
-				ctx.prio = prio;
-				ctx.background = background;
-				ctx.threadCreated = false;
 
 #if GAIA_THREAD_PLATFORM == GAIA_THREAD_STD
 				m_workers[workerIdx - 1] = std::thread([&ctx]() {
 					thread_func((void*)&ctx);
 				});
 #else
+				const auto prio = ctx.prio;
 				pthread_attr_t attr{};
 				int ret = pthread_attr_init(&attr);
 				if (ret != 0) {
@@ -1208,19 +1204,14 @@ namespace gaia {
 #endif
 			}
 
-			void create_worker_threads(uint32_t& workerIdx, JobPriority prio, uint32_t count) {
-				for (uint32_t i = 0; i < count; ++i)
-					create_thread(workerIdx++, prio, false);
-			}
-
 			void create_background_worker_threads(uint32_t& workerIdx) {
 				for (uint32_t i = 0; i < m_backgroundWorkersCnt; ++i)
-					create_thread(workerIdx++, JobPriority::Low, true);
+					create_thread(workerIdx++);
 			}
 
 			void set_thread_priority([[maybe_unused]] uint32_t workerIdx, [[maybe_unused]] JobPriority priority) {
 #if GAIA_PLATFORM_WINDOWS
-				void* nativeHandle = (void*)m_workers[workerIdx - 1].native_handle();
+				void* nativeHandle = ::GetCurrentThread();
 
 				const auto setThreadInfo = win32::kernel32_func<win32::SetThreadInformationFunc>("SetThreadInformation");
 				if (setThreadInfo == nullptr)
@@ -1300,7 +1291,7 @@ namespace gaia {
 				GAIA_STRFMT(threadName, 16, "worker_%s_%u", workerKind, workerIdx);
 				GAIA_PROF_THREAD_NAME(threadName);
 #elif GAIA_PLATFORM_WINDOWS
-				void* nativeHandle = (void*)m_workers[workerIdx - 1].native_handle();
+				void* nativeHandle = ::GetCurrentThread();
 				const wchar_t* workerKindW = background ? L"BG" : prio == JobPriority::High ? L"HI" : L"LO";
 
 				const auto pSetThreadDescFunc = win32::kernel32_func<win32::SetThreadDescriptionFunc>("SetThreadDescription");
@@ -1320,7 +1311,7 @@ namespace gaia {
 				if (ret != 0)
 					GAIA_LOG_W("Issue setting name for worker %s thread %u!", workerKind, workerIdx);
 #elif GAIA_PLATFORM_LINUX || GAIA_PLATFORM_FREEBSD
-				auto nativeHandle = m_workers[workerIdx - 1];
+				const auto nativeHandle = pthread_self();
 
 				// Linux limits thread names to 15 characters plus the terminator. Format the full name
 				// and cut it explicitly, so the limit is not left to a silently truncating snprintf.
