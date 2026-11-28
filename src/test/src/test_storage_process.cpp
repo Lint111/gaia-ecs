@@ -47,5 +47,20 @@ int main(int argc, char** argv) {
 		checkArenaExit = true;
 		return 0;
 	}
-	return 2;
+	if (std::strcmp(argv[1], "oversized-row") != 0)
+		return 2;
+
+	gaia::ecs::World world;
+	gaia::ecs::ComponentDesc desc;
+	desc.name = "WideFirst";
+	desc.size = 40000;
+	desc.alig = 1;
+	const auto first = world.add(desc).entity;
+	desc.name = "WideSecond";
+	const auto second = world.add(desc).entity;
+	const auto entity = world.add();
+	auto builder = world.build(entity);
+	builder.add(first);
+	builder.add(second);
+	return 0;
 }
