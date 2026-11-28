@@ -2517,13 +2517,17 @@ namespace gaia {
 					QueryImpl* pSelf = nullptr;
 					//! User callback copied into the deferred job context.
 					Func func;
+#if GAIA_ASSERT_ENABLED
+					//! Access metadata captured while preparing the query on the calling thread.
+					const QueryCtx::Data* pQueryAccess;
+#endif
 
 					//! Invokes the stored callback for \a it.
 					//! \param it Iterator prepared for the current query batch.
 					void operator()(Iter& it) {
 						it.ctx(pSelf->ctx());
 #if GAIA_ASSERT_ENABLED
-						it.set_query_access(&pSelf->fetch().ctx().data);
+						it.set_query_access(pQueryAccess);
 #endif
 						func(it);
 					}
@@ -2725,7 +2729,13 @@ namespace gaia {
 						collect_runtime_parallel_batches<false>(queryInfo, plan, constraints);
 
 					using JobFunc = IterJobCallback<Func>;
-					return add_parallel_query_job<JobFunc, IterModeEnabled, ExecType>(JobFunc{this, GAIA_MOV(func)});
+					JobFunc callback{
+							this, GAIA_MOV(func),
+#if GAIA_ASSERT_ENABLED
+							&queryInfo.ctx().data
+#endif
+					};
+					return add_parallel_query_job<JobFunc, IterModeEnabled, ExecType>(GAIA_MOV(callback));
 				}
 
 				//------------------------------------------------
