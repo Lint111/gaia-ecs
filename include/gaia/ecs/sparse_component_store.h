@@ -24,6 +24,7 @@ namespace gaia {
 		GAIA_MSVC_WARNING_DISABLE(4324)
 
 		//! Sparse component record keyed by entity id.
+		//! The record preserves the payload's natural alignment.
 		template <typename T>
 		struct SparseComponentRecord {
 			//! Entity owning the sparse value.
