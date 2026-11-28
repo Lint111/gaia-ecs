@@ -3421,3 +3421,21 @@ TEST_CASE("Storage - SoA16 supports members aligned to 64 bytes") {
 	CHECK(is_aligned_to(values.data(), alignof(OverAligned64)));
 	CHECK(values[0].value == 42);
 }
+
+#if !GAIA_ECS_CHUNK_ALLOCATOR && UINTPTR_MAX == UINT64_MAX
+TEST_CASE("Storage - heap chunks fit two rows at the legacy capacity boundary") {
+	TestWorld twld;
+	ecs::ComponentDesc desc;
+	desc.name = "HeapChunkRow";
+	desc.size = 32511;
+	desc.alig = 1;
+	const auto component = wld.add(desc).entity;
+
+	const auto first = wld.add();
+	const auto second = wld.add();
+	wld.add(first, component);
+	wld.add(second, component);
+	CHECK(wld.get_chunk(first)->capacity() == 2);
+	CHECK(wld.get_chunk(first) == wld.get_chunk(second));
+}
+#endif

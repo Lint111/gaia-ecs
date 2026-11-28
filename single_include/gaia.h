@@ -37614,8 +37614,8 @@ namespace gaia {
 				static_assert(MemoryBlockUsableOffset % alignof(Chunk) == 0);
 				constexpr uint32_t headerBytes = mem::align<MemoryBlockAlignment>(MemoryBlockUsableOffset + chunkBytes);
 #else
-				// Heap memory has no MemoryBlockAlignment guarantee so reserve the largest possible padding
-				constexpr uint32_t headerBytes = chunkBytes + MemoryBlockAlignment - 1;
+				//! Heap chunks are aligned at allocation, which keeps the padding and row capacity predictable.
+				constexpr uint32_t headerBytes = mem::align<MemoryBlockAlignment>(chunkBytes);
 #endif
 				static_assert(headerBytes < UINT16_MAX);
 				return (uint16_t)headerBytes;
@@ -37658,7 +37658,7 @@ namespace gaia {
 				GAIA_ASSERT(totalBytes <= MaxMemoryBlockSize);
 				const auto sizeType = mem_block_size_type(totalBytes);
 				const auto allocSize = mem_block_size(sizeType);
-				auto* pChunkMem = mem::AllocHelper::alloc<uint8_t>(allocSize);
+				auto* pChunkMem = mem::AllocHelper::alloc_alig<uint8_t>(MemoryBlockAlignment, allocSize);
 				std::memset(pChunkMem, 0, allocSize);
 				auto* pChunk = new (pChunkMem) Chunk(wld, cc, chunkIndex, capacity, worldVersion);
 				[[maybe_unused]] const auto* pAllocEnd = pChunkMem + totalBytes;
@@ -37689,7 +37689,7 @@ namespace gaia {
 #if GAIA_ECS_CHUNK_ALLOCATOR
 				ChunkAllocator::get().free(pChunk);
 #else
-				mem::AllocHelper::free((uint8_t*)pChunk);
+				mem::AllocHelper::free_alig(pChunk);
 #endif
 			}
 
