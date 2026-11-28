@@ -6168,6 +6168,7 @@ namespace gaia {
 
 			template <typename TMemberType>
 			GAIA_NODISCARD constexpr static TMemberType& get_ref(const uint8_t* data, size_t idx) noexcept {
+				static_assert(alignof(TMemberType) <= Alignment, "SoA member alignment exceeds its column alignment");
 				// Write the value directly to the memory address.
 				// Usage of unaligned_ref is not necessary because the memory is aligned.
 				auto* pCastData = (TMemberType*)(void*)data;

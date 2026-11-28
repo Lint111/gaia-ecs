@@ -3404,3 +3404,20 @@ TEST_CASE("Storage - erased SoA moves and swaps account for padding and capacity
 		}
 	}
 }
+
+namespace {
+	struct AlignedSoA {
+		GAIA_LAYOUT(SoA16);
+		OverAligned64 value;
+	};
+} // namespace
+
+TEST_CASE("Storage - SoA16 supports members aligned to 64 bytes") {
+	TestWorld twld;
+	const auto entity = wld.add();
+	wld.add<AlignedSoA>(entity, {{42}});
+
+	const auto values = wld.get_chunk(entity)->view<AlignedSoA>().get<0>();
+	CHECK(is_aligned_to(values.data(), alignof(OverAligned64)));
+	CHECK(values[0].value == 42);
+}
