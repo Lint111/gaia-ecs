@@ -35,6 +35,30 @@ namespace {
 			allocator.free(allocator.alloc(0));
 		}
 	} lateAllocationOwner;
+
+	int warningLines = 0;
+	int nestedLines = 0;
+
+	void log_reentrant_line(gaia::util::LogLevel level, const char* line) {
+		using namespace gaia::util;
+		if (level == LogLevel::Warning) {
+			++warningLines;
+			log_flush();
+			log(LogLevel::Info, "nested");
+		} else if (std::strcmp(line, "nested") == 0) {
+			++nestedLines;
+		}
+	}
+
+	int check_log_reentry() {
+		using namespace gaia::util;
+		set_log_line_func(log_reentrant_line);
+		set_log_func(detail::log_cached);
+		set_log_flush_func(detail::log_flush_cached);
+		log(LogLevel::Warning, "outer");
+		log_flush();
+		return warningLines == 1 && nestedLines == 1 ? 0 : 1;
+	}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -47,6 +71,8 @@ int main(int argc, char** argv) {
 		checkArenaExit = true;
 		return 0;
 	}
+	if (std::strcmp(argv[1], "log-reentry") == 0)
+		return check_log_reentry();
 	if (std::strcmp(argv[1], "oversized-row") != 0)
 		return 2;
 

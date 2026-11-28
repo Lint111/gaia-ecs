@@ -155,11 +155,25 @@ namespace gaia {
 			inline mt::SpinLock g_logCacheGate;
 			inline LogBuffer* g_logCache = nullptr;
 			inline bool g_logCacheClosed = false;
+			//! A line callback can log while this thread holds the cache gate.
+			inline thread_local bool g_logCacheHeld = false;
+
+			//! Locks cached logging and identifies nested calls from the owning thread.
+			struct LogCacheGuard {
+				std::lock_guard<mt::SpinLock> lock{g_logCacheGate};
+
+				LogCacheGuard() {
+					g_logCacheHeld = true;
+				}
+				~LogCacheGuard() {
+					g_logCacheHeld = false;
+				}
+			};
 
 			//! Flushes the cache at shutdown. The gate and state remain usable by later static destructors.
 			struct LogCacheExit {
 				~LogCacheExit() {
-					const std::lock_guard<mt::SpinLock> lock(g_logCacheGate);
+					const LogCacheGuard lock;
 					g_logCacheClosed = true;
 					if (g_logCache != nullptr) {
 						g_logCache->flush();
@@ -170,18 +184,26 @@ namespace gaia {
 			};
 			inline LogCacheExit g_logCacheExit;
 
-			//! Appends under the cache gate. Late shutdown uses direct output.
+			//! Delivers a line without changing the cache.
+			inline void log_line_direct(LogLevel level, const char* msg) {
+				g_log_line_func(level, msg);
+				fflush(get_log_out(level));
+			}
+
+			//! Appends under the cache gate. Nested calls and late shutdown use direct output.
 			inline void log_cache_line(LogLevel level, uint32_t len, const char* msg) {
+				if (g_logCacheHeld) {
+					log_line_direct(level, msg);
+					return;
+				}
 				(void)&g_logCacheExit;
-				const std::lock_guard<mt::SpinLock> lock(g_logCacheGate);
+				const LogCacheGuard lock;
 				if (!g_logCacheClosed && g_logCache == nullptr)
 					g_logCache = new LogBuffer;
 				if (g_logCache != nullptr)
 					g_logCache->log(level, len, msg);
-				else {
-					g_log_line_func(level, msg);
-					fflush(get_log_out(level));
-				}
+				else
+					log_line_direct(level, msg);
 			}
 
 			//! Default implementation of log handler
@@ -219,7 +241,9 @@ namespace gaia {
 
 			//! Default implementation of log flushing
 			inline void log_flush_cached() {
-				const std::lock_guard<mt::SpinLock> lock(g_logCacheGate);
+				if (g_logCacheHeld)
+					return;
+				const LogCacheGuard lock;
 				if (g_logCache != nullptr)
 					g_logCache->flush();
 			}

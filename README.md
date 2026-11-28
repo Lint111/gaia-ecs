@@ -4963,7 +4963,7 @@ util::set_log_func(util::detail::log_cached);
 util::set_log_flush_func(util::detail::log_flush_cached);
 ```
 
-Once called, all logs below the level of warning are going to be cached. They will be flushed either when the cache is full, when a warning or an error is logged, or when the flush is requested manually via **util::log_flush**. The cache serializes writes and flushes across threads. Messages emitted by late static destructors go directly to the configured line callback.
+Once called, all logs below the level of warning are going to be cached. They will be flushed either when the cache is full, when a warning or an error is logged, or when the flush is requested manually via **util::log_flush**. The cache serializes writes and flushes across threads. Messages emitted from a line callback or by late static destructors go directly to the configured line callback.
 
 The size of the cache can be controlled via preprocessor definitions **GAIA_LOG_BUFFER_SIZE** (how large logs can grow in bytes before flush is triggered) and **GAIA_LOG_BUFFER_ENTRIES** (how many log entries are possible before flush is triggered).
 
