@@ -4674,6 +4674,8 @@ Frame jobs are expected to finish within the frame that owns them. Work that can
 
 Background jobs are scheduled with `ThreadPool::sched_background`. They use a separate queue and are not drained by `ThreadPool::update`, so the main thread does not accidentally consume multi-frame work while helping the current frame finish. If no background workers are configured, `ThreadPool::wait` is the explicit fallback path that can execute queued background work on the calling thread.
 
+A caller outside the pool can create, submit and wait for jobs. While waiting it can execute frame or background jobs from queues that have no spawned workers. Waits on automatically deleted jobs complete after their original handle finishes, including when a new job has already reused the slot.
+
 ```cpp
 auto& tp = mt::ThreadPool::get();
 

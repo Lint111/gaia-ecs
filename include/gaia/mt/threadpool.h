@@ -83,6 +83,8 @@ namespace gaia {
 			//!       of workers. In the future consider revisiting this because
 			//!       the number of CPU cores is only going to increase.
 			static constexpr uint32_t MaxWorkers = JobState::DEP_BITS;
+			//! Executing-state index for a caller without a worker event.
+			static constexpr uint32_t ExternalWorker = MaxWorkers;
 
 			//! ID of the main thread
 			std::thread::id m_mainThreadId;
@@ -117,14 +119,13 @@ namespace gaia {
 			std::atomic_uint32_t m_blockedInWorkUntil;
 			//! Number of threads without a worker context (see caller_thread()) blocked in wait().
 			std::atomic_uint32_t m_externalWaiters{};
-			//! Bumped after a job publishes its Done state while external waiters exist. They sleep on it.
+			//! Tracks completion and publication of jobs that external waiters may execute.
 			std::atomic_uint32_t m_externalWaitEpoch{};
 
 			//! Manager for internal jobs
 			JobManager m_jobManager;
 			//! Job allocation mutex
-			//! \note Job creation is expected from the main thread. Freeing can happen from any thread,
-			//! so allocation metadata remains locked.
+			//! Callers can create and release jobs concurrently, so allocation metadata remains locked.
 			//! \note Job storage uses a fixed page table for the full handle range, so adding a job while
 			//! unrelated background jobs are running does not move existing job containers.
 			GAIA_PROF_MUTEX(SpinLock, m_jobAllocMtx);
@@ -854,8 +855,7 @@ namespace gaia {
 			//! The calling thread participates in frame job processing until \a jobHandle is done.
 			//! For background jobs, the calling thread only runs background work when no
 			//! background workers are configured.
-			//! A thread outside the pool (no worker context, e.g. a thread of another task scheduler) does not
-			//! process jobs; it sleeps until the job is done (see wait_external()).
+			//! A thread outside the pool helps queues with no spawned workers while it waits.
 			//! \param jobHandle Job handle to wait for.
 			//! \warning Must be called from the effective main thread or from a thread outside the pool.
 			void wait(JobHandle jobHandle) {
@@ -868,20 +868,19 @@ namespace gaia {
 					return;
 
 				auto* ctx = detail::tl_workerCtx;
-				auto& jobData = m_jobManager.data(jobHandle);
 				if (ctx == nullptr) {
-					wait_external(jobData);
+					wait_external(jobHandle);
 					return;
 				}
-				const bool waitBackground = is_background(jobData);
-				auto state = jobData.state.load(std::memory_order_acquire);
+				bool waitBackground = false;
+				auto state = wait_state(jobHandle, &waitBackground);
 
 				// Waiting for a job that has not been initialized is nonsense.
 				GAIA_ASSERT(state != 0);
 
 				// Wait until done
 				for (; (state & JobState::STATE_BITS_MASK) < JobState::Done;
-						 state = jobData.state.load(std::memory_order_acquire)) {
+						 state = wait_state(jobHandle)) {
 					// The job we are waiting for is not finished yet, try running some other job in the meantime
 					JobHandle otherJobHandle;
 					const bool canHelpBackground = waitBackground && m_backgroundWorkersCnt == 0;
@@ -896,6 +895,10 @@ namespace gaia {
 					// Wait until it signals it's finished.
 					if ((state & JobState::STATE_BITS_MASK) == JobState::Executing) {
 						const auto workerId = (state & JobState::DEP_BITS_MASK);
+						if (workerId == ExternalWorker) {
+							wait_external(jobHandle);
+							return;
+						}
 						auto* jobDoneEvent = &m_workersCtx[workerId].event;
 						jobDoneEvent->wait();
 						continue;
@@ -906,7 +909,7 @@ namespace gaia {
 					// Let's wait for any job to start executing.
 					const auto workerBit = 1U << ctx->workerIdx;
 					const auto oldBlockedMask = m_blockedInWorkUntil.fetch_or(workerBit);
-					const auto newState = jobData.state.load();
+					const auto newState = wait_state(jobHandle);
 					if (newState == state) // still not JobState::Done?
 						Futex::wait(&m_blockedInWorkUntil, oldBlockedMask | workerBit, detail::WaitMaskAny);
 					m_blockedInWorkUntil.fetch_and(~workerBit);
@@ -1337,35 +1340,62 @@ namespace gaia {
 				return main_thread() || detail::tl_workerCtx == nullptr;
 			}
 
-			//! Wait path for a thread without a worker context. Such a thread cannot run jobs (run() records the
-			//! executing worker and signals its event), so it sleeps on m_externalWaitEpoch until \a jobData is
-			//! done. Handshake with publish_done(): the waiter registers in m_externalWaiters and reads the epoch
-			//! before it reads the job state; publish_done() stores Done, issues a full fence and then reads
-			//! m_externalWaiters. Either the waiter reads Done, or publish_done() sees the waiter and bumps the
-			//! epoch after Done, so Futex::wait() returns at once or is woken.
-			//! \param jobData Job to wait for.
-			void wait_external(const JobContainer& jobData) {
+			//! Samples state while allocation and recycling are excluded. A retired handle has already finished.
+			//! \param handle Job handle, including its generation.
+			//! \param pBackground Optional result describing the job's queue.
+			GAIA_NODISCARD uint32_t wait_state(JobHandle handle, bool* pBackground = nullptr) {
+				auto& mtx = GAIA_PROF_EXTRACT_MUTEX(m_jobAllocMtx);
+				const std::lock_guard lock(mtx);
+				GAIA_PROF_LOCK_MARK(m_jobAllocMtx);
+				if (!m_jobManager.valid(handle))
+					return JobState::Released;
+				const auto& data = m_jobManager.data(handle);
+				if (pBackground != nullptr)
+					*pBackground = is_background(data);
+				return data.state.load();
+			}
+
+			//! Pops only global work that has no dedicated consumer.
+			GAIA_NODISCARD bool try_fetch_unstaffed_job(JobHandle& handle) {
+				GAIA_FOR(JobPriorityCnt) {
+					if (m_workerThreadsCnt[i] == 0 && m_jobQueue[i].try_pop(handle))
+						return true;
+				}
+				return m_backgroundWorkersCnt == 0 && try_fetch_background_job(handle);
+			}
+
+			//! Waits without a worker event. Read the epoch before checking both completion and available work.
+			//! Publication and the waiter-count check are ordered against registration and the condition recheck.
+			//! \param handle Job handle, including its generation.
+			void wait_external(JobHandle handle) {
 				m_externalWaiters.fetch_add(1);
 				while (true) {
 					const auto epoch = m_externalWaitEpoch.load();
-					if ((jobData.state.load() & JobState::STATE_BITS_MASK) >= JobState::Done)
+					if ((wait_state(handle) & JobState::STATE_BITS_MASK) >= JobState::Done)
 						break;
+					JobHandle other;
+					if (try_fetch_unstaffed_job(other)) {
+						(void)run(other, nullptr);
+						continue;
+					}
 					Futex::wait(&m_externalWaitEpoch, epoch, detail::WaitMaskAny);
 				}
 				m_externalWaiters.fetch_sub(1);
 			}
 
-			//! Publishes that \a jobData finished and wakes threads blocked in wait_external().
-			//! \param jobData Job that finished.
-			void publish_done(JobContainer& jobData) {
-				JobManager::finalize(jobData);
-
-				//! Store-load barrier for the handshake with wait_external(), see there.
-				std::atomic_thread_fence(std::memory_order_seq_cst);
-				if (m_externalWaiters.load(std::memory_order_relaxed) == 0)
+			//! Advances the epoch after publishing completion or unstaffed work.
+			void wake_external_waiters() {
+				if (m_externalWaiters.load() == 0)
 					return;
 				m_externalWaitEpoch.fetch_add(1);
 				Futex::wake(&m_externalWaitEpoch, detail::WaitMaskAll);
+			}
+
+			//! Publishes completion before checking for waiters, using the same ordering as the start handshake.
+			//! \param jobData Job that finished.
+			void publish_done(JobContainer& jobData) {
+				JobManager::finalize(jobData);
+				wake_external_waiters();
 			}
 
 			//! Runs one main-thread work-drain pass.
@@ -1457,7 +1487,7 @@ namespace gaia {
 			}
 
 			//! Checks whether \a ctx is allowed to execute \a jobData inline.
-			//! \param ctx Calling worker context. Never null: threads without one do not run jobs.
+			//! \param ctx Calling worker context, or null for a caller outside the pool.
 			//! \param jobData Job being considered.
 			//! \return True when inline execution is allowed for forward progress.
 			GAIA_NODISCARD bool can_run_inline(const ThreadCtx* ctx, const JobContainer& jobData) const {
@@ -1466,7 +1496,8 @@ namespace gaia {
 					return (ctx != nullptr && ctx->background) || m_backgroundWorkersCnt == 0;
 
 				// The main thread is allowed to help with both priority classes.
-				GAIA_ASSERT(ctx != nullptr);
+				if (ctx == nullptr)
+					return m_workerThreadsCnt[(uint32_t)jobData.prio] == 0;
 				if (ctx->workerIdx == 0)
 					return true;
 
@@ -1646,7 +1677,7 @@ namespace gaia {
 
 			//! Moves ready jobs into execution queues or runs them inline when queue capacity is exhausted.
 			//! \param jobHandles Ready job handles to process.
-			//! \param ctx Calling worker context. Null for a thread outside the pool, which only queues jobs.
+			//! \param ctx Calling worker context. Null for a thread outside the pool.
 			void process(std::span<JobHandle> jobHandles, ThreadCtx* ctx) {
 				auto* pHandles = (JobHandle*)alloca(sizeof(JobHandle) * jobHandles.size());
 				uint32_t handlesCnt = 0;
@@ -1661,7 +1692,7 @@ namespace gaia {
 					// need to wait for N jobs, rather than waiting for each of them
 					// separately you make them a dependency of a dummy/sync job and
 					// wait just for that one.
-					if (!jobData.func.operator bool() && ctx != nullptr)
+					if (!jobData.func.operator bool())
 						(void)run(handle, ctx);
 					else
 						pHandles[handlesCnt++] = handle;
@@ -1697,7 +1728,9 @@ namespace gaia {
 						released[(uint32_t)prio]++;
 					}
 
+					bool pushedUnstaffed = backgroundReleased != 0 && m_backgroundWorkersCnt == 0;
 					GAIA_FOR(JobPriorityCnt) {
+						pushedUnstaffed |= released[i] != 0 && m_workerThreadsCnt[i] == 0;
 						// Only spawned worker threads block on semaphores. The main thread helps by
 						// draining queues opportunistically from wait() and update().
 						const auto cnt = core::get_min(released[i], m_workerThreadsCnt[i]);
@@ -1707,21 +1740,26 @@ namespace gaia {
 					const auto backgroundCnt = core::get_min(backgroundReleased, m_backgroundWorkersCnt);
 					if (backgroundCnt != 0)
 						m_semBackground.release((int32_t)backgroundCnt);
+					if (pushedUnstaffed) {
+						//! A waiter that observes the new epoch also sees the queue publication.
+						m_externalWaitEpoch.fetch_add(1);
+						if (m_externalWaiters.load() != 0)
+							Futex::wake(&m_externalWaitEpoch, detail::WaitMaskAll);
+					}
 
 					handles = handles.subspan(pushed);
 					if (!handles.empty()) {
 						const auto handle = handles[0];
 						const auto& jobData = m_jobManager.data(handle);
 
-						if (ctx == nullptr) {
-							// No worker context: the queues are full, so wake the workers and let them drain.
-							wake_workers_for(jobData);
-							std::this_thread::yield();
-						} else if (can_run_inline(ctx, jobData)) {
+						if (can_run_inline(ctx, jobData)) {
 							// The queue was full. Execute the job right away only when the
 							// current execution context is allowed to run this priority class.
 							run(handle, ctx);
 							handles = handles.subspan(1);
+						} else if (ctx == nullptr) {
+							wake_workers_for(jobData);
+							std::this_thread::yield();
 						} else {
 							wait_for_queue_space(*ctx, jobData);
 						}
@@ -1735,9 +1773,9 @@ namespace gaia {
 
 				auto& jobData = m_jobManager.data(jobHandle);
 				const bool manualDelete = (jobData.flags & JobCreationFlags::ManualDelete) != 0U;
-				const bool canWait = (jobData.flags & JobCreationFlags::CanWait) != 0U;
+				const auto* pWaitState = (jobData.flags & JobCreationFlags::CanWait) != 0U ? &jobData.state : nullptr;
 
-				m_jobManager.executing(jobData, ctx->workerIdx);
+				m_jobManager.executing(jobData, ctx != nullptr ? ctx->workerIdx : ExternalWorker);
 
 				if (m_blockedInWorkUntil.load() != 0) {
 					const auto blockedCnt = m_blockedInWorkUntil.exchange(0);
@@ -1780,11 +1818,10 @@ namespace gaia {
 				}
 
 				// Signal we finished
-				ctx->event.set();
-				if (canWait) {
-					const auto* pFutexValue = &jobData.state;
-					Futex::wake(pFutexValue, detail::WaitMaskAll);
-				}
+				if (ctx != nullptr)
+					ctx->event.set();
+				if (pWaitState != nullptr)
+					Futex::wake(pWaitState, detail::WaitMaskAll);
 
 				if (!manualDelete)
 					release_job(jobHandle);

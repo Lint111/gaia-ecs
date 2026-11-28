@@ -3328,3 +3328,89 @@ TEST_CASE("Multithreading - Jobs leave no SmallBlockAllocator allocations behind
 		CHECK(after.stats[i].mem_used == before.stats[i].mem_used);
 	}
 }
+
+TEST_CASE("Multithreading - outside callers finish jobs in queues without workers") {
+	using namespace std::chrono_literals;
+	auto& tp = mt::ThreadPool::get();
+	tp.set_background_workers(0);
+
+	for (const bool background: {false, true}) {
+		tp.set_max_workers(background ? 2U : 1U, 0);
+		std::atomic_bool submitted = false;
+		std::atomic_bool returned = false;
+		mt::JobHandle handle;
+		int result = 0;
+		std::thread caller([&] {
+			mt::Job job;
+			job.flags = mt::JobCreationFlags::ManualDelete;
+			job.func = [&] {
+				result = 42;
+			};
+			handle = background ? tp.sched_background(GAIA_MOV(job)) : tp.sched(GAIA_MOV(job));
+			submitted.store(true, std::memory_order_release);
+			tp.wait(handle);
+			returned.store(true, std::memory_order_release);
+		});
+		while (!submitted.load(std::memory_order_acquire))
+			std::this_thread::yield();
+		const auto deadline = std::chrono::steady_clock::now() + 1s;
+		while (!returned.load(std::memory_order_acquire) && std::chrono::steady_clock::now() < deadline)
+			std::this_thread::yield();
+		const bool completedWithoutMain = returned.load(std::memory_order_acquire);
+		if (!completedWithoutMain)
+			tp.wait(handle);
+		caller.join();
+
+		CHECK(completedWithoutMain);
+		CHECK(result == 42);
+		tp.del(handle);
+	}
+}
+
+TEST_CASE("Multithreading - outside wait uses the generation of an automatically deleted job") {
+	using namespace std::chrono_literals;
+	auto& tp = mt::ThreadPool::get();
+	tp.set_max_workers(2, 2);
+
+	std::atomic_bool nextStarted = false;
+	mt::Job next;
+	next.flags = mt::JobCreationFlags::ManualDelete;
+	next.func = [&] {
+		nextStarted.store(true, std::memory_order_release);
+	};
+	const auto nextHandle = tp.add(GAIA_MOV(next));
+	mt::Job task;
+	task.func = [] {};
+	const auto released = tp.sched(GAIA_MOV(task));
+	tp.submit(nextHandle);
+	while (!nextStarted.load(std::memory_order_acquire))
+		std::this_thread::yield();
+
+	mt::Job replacement;
+	replacement.flags = mt::JobCreationFlags::ManualDelete;
+	replacement.func = [] {};
+	const auto recycled = tp.add(GAIA_MOV(replacement));
+	CHECK(released.id() == recycled.id());
+	CHECK(released.gen() != recycled.gen());
+
+	std::atomic_bool waiting = false;
+	std::atomic_bool returned = false;
+	std::thread caller([&] {
+		waiting.store(true, std::memory_order_release);
+		tp.wait(released);
+		returned.store(true, std::memory_order_release);
+	});
+	while (!waiting.load(std::memory_order_acquire))
+		std::this_thread::yield();
+	const auto deadline = std::chrono::steady_clock::now() + 1s;
+	while (!returned.load(std::memory_order_acquire) && std::chrono::steady_clock::now() < deadline)
+		std::this_thread::yield();
+	const bool completedBeforeReplacement = returned.load(std::memory_order_acquire);
+	tp.submit(recycled);
+	caller.join();
+	tp.wait(recycled);
+	tp.wait(nextHandle);
+	tp.del(recycled);
+	tp.del(nextHandle);
+	CHECK(completedBeforeReplacement);
+}
