@@ -241,3 +241,9 @@ target_include_directories(gaia_test_entity_name_release PRIVATE ${PROJECT_SOURC
 target_compile_definitions(gaia_test_entity_name_release PRIVATE GAIA_TEST_ENTITY_NAME_RELEASE=1)
 add_test(NAME gaia_test_entity_name_release_truncates COMMAND gaia_test_entity_name_release release-truncates)
 add_test(NAME gaia_test_entity_name_release_ignores_dots COMMAND gaia_test_entity_name_release release-ignores-dots)
+
+add_executable(gaia_test_storage_process src/test_storage_process.cpp)
+target_link_libraries(gaia_test_storage_process PRIVATE Threads::Threads)
+target_include_directories(gaia_test_storage_process PRIVATE ${PROJECT_SOURCE_DIR}/include)
+target_compile_definitions(gaia_test_storage_process PRIVATE GAIA_ECS_TEST_HOOKS=1)
+add_test(NAME gaia_test_arena_exit COMMAND gaia_test_storage_process arena-exit)
