@@ -3437,3 +3437,29 @@ TEST_CASE("Logging - buffered writes and flushes from different threads preserve
 	util::set_log_line_func(oldLine);
 	CHECK(lines.load() == 8192);
 }
+
+TEST_CASE("Multithreading - owning parallel callbacks remain live during concurrent scheduling") {
+	auto& tp = mt::ThreadPool::get();
+	tp.set_max_workers(4, 4);
+
+	constexpr uint32_t Batches = 32;
+	constexpr uint32_t Items = 256;
+	std::atomic_uint32_t count = 0;
+	std::atomic_uint32_t ready = 0;
+	auto schedule = [&] {
+		ready.fetch_add(1, std::memory_order_relaxed);
+		while (ready.load(std::memory_order_relaxed) != 2)
+			std::this_thread::yield();
+		GAIA_FOR(Batches) {
+			mt::JobParallel job;
+			job.func = [&count](const mt::JobArgs& args) {
+				count.fetch_add(args.idxEnd - args.idxStart, std::memory_order_relaxed);
+			};
+			tp.wait(tp.sched_par(GAIA_MOV(job), Items, 8));
+		}
+	};
+	std::thread caller(schedule);
+	schedule();
+	caller.join();
+	CHECK(count.load() == 2 * Batches * Items);
+}
