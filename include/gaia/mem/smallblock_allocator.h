@@ -92,6 +92,8 @@ namespace gaia {
 
 			class SmallBlockAllocatorImpl;
 
+			GAIA_MSVC_WARNING_PUSH()
+			GAIA_MSVC_WARNING_DISABLE(4324)
 			struct alignas(64) SmallBlockPage final: cnt::fwd_llist_base<SmallBlockPage> {
 				static constexpr uint16_t NBlocks = 64;
 				static constexpr uint32_t InvalidBlockId = NBlocks + 1;
@@ -337,6 +339,7 @@ namespace gaia {
 				return *(const SmallBlockHeader*)pMemoryBlock;
 			}
 		}; // namespace detail
+		GAIA_MSVC_WARNING_POP()
 
 		enum class SmallBlockPageState : uint8_t { Detached, Empty, Partial, Full };
 

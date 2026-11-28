@@ -9276,6 +9276,8 @@ namespace gaia {
 
 			class SmallBlockAllocatorImpl;
 
+			GAIA_MSVC_WARNING_PUSH()
+			GAIA_MSVC_WARNING_DISABLE(4324)
 			struct alignas(64) SmallBlockPage final: cnt::fwd_llist_base<SmallBlockPage> {
 				static constexpr uint16_t NBlocks = 64;
 				static constexpr uint32_t InvalidBlockId = NBlocks + 1;
@@ -9521,6 +9523,7 @@ namespace gaia {
 				return *(const SmallBlockHeader*)pMemoryBlock;
 			}
 		}; // namespace detail
+		GAIA_MSVC_WARNING_POP()
 
 		enum class SmallBlockPageState : uint8_t { Detached, Empty, Partial, Full };
 
@@ -17857,6 +17860,8 @@ namespace gaia {
 		//! Fixed-capacity page of equal-sized blocks.
 		//! \tparam T Allocation category used for singleton separation and diagnostics.
 		//! \tparam RequestedBlockSize Requested bytes per block, or zero for the default.
+		GAIA_MSVC_WARNING_PUSH()
+		GAIA_MSVC_WARNING_DISABLE(4324)
 		template <typename T, uint32_t RequestedBlockSize>
 		struct alignas(64) MemoryPage: MemoryPageHeader, cnt::fwd_llist_base<MemoryPage<T, RequestedBlockSize>> {
 			//! Rounds a size up to MemoryBlockAlignment.
@@ -18045,6 +18050,7 @@ namespace gaia {
 #endif
 			}
 		};
+		GAIA_MSVC_WARNING_POP()
 
 		//! Lists the non-full and full pages belonging to an allocator.
 		//! \tparam T Allocation category.
@@ -33440,6 +33446,8 @@ namespace gaia {
 				MemoryPageHeader(void* ptr, ::gaia::mem::detail::ArenaState* arena): m_data(ptr), m_arena(arena) {}
 			};
 
+			GAIA_MSVC_WARNING_PUSH()
+			GAIA_MSVC_WARNING_DISABLE(4324)
 			struct alignas(64) MemoryPage final: MemoryPageHeader, cnt::fwd_llist_base<MemoryPage> {
 				static constexpr uint16_t NBlocks = 48;
 				static constexpr uint32_t InvalidBlockId = NBlocks + 1;
@@ -33672,6 +33680,7 @@ namespace gaia {
 					return *(const MemoryBlockHeader*)pMemoryBlock;
 				}
 			};
+			GAIA_MSVC_WARNING_POP()
 
 			enum class MemoryPageState : uint8_t { Detached, Empty, Partial, Full };
 

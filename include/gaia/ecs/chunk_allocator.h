@@ -99,6 +99,8 @@ namespace gaia {
 				MemoryPageHeader(void* ptr, ::gaia::mem::detail::ArenaState* arena): m_data(ptr), m_arena(arena) {}
 			};
 
+			GAIA_MSVC_WARNING_PUSH()
+			GAIA_MSVC_WARNING_DISABLE(4324)
 			struct alignas(64) MemoryPage final: MemoryPageHeader, cnt::fwd_llist_base<MemoryPage> {
 				static constexpr uint16_t NBlocks = 48;
 				static constexpr uint32_t InvalidBlockId = NBlocks + 1;
@@ -331,6 +333,7 @@ namespace gaia {
 					return *(const MemoryBlockHeader*)pMemoryBlock;
 				}
 			};
+			GAIA_MSVC_WARNING_POP()
 
 			enum class MemoryPageState : uint8_t { Detached, Empty, Partial, Full };
 
