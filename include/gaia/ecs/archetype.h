@@ -3,6 +3,7 @@
 
 #include <cinttypes>
 #include <cstdint>
+#include <cstdlib>
 
 #include "gaia/core/algorithm.h"
 #include "gaia/core/hashing_policy.h"
@@ -683,7 +684,7 @@ namespace gaia {
 				auto compute_max_entities_for_chunk = [&](uint32_t maxEntities, uint32_t dataLimit) -> uint32_t {
 					uint32_t low = 1;
 					uint32_t high = maxEntities;
-					uint32_t best = 1;
+					uint32_t best = 0;
 
 					// Helper to test if a given entity count fits in the chunk
 					auto try_fit = [&](uint32_t count) -> bool {
@@ -732,6 +733,11 @@ namespace gaia {
 						if (maxItemsInArchetype >= MinEntitiesPerChunk)
 							break;
 					}
+				}
+
+				if GAIA_UNLIKELY (maxItemsInArchetype == 0) {
+					GAIA_LOG_E("Archetype row does not fit in the largest Gaia chunk.");
+					std::abort();
 				}
 
 				// MAX_CHUNK_ENTITIES is intentionally based on the 32 KiB class to keep iterator snapshots bounded.
