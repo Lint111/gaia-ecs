@@ -1076,9 +1076,7 @@ namespace gaia {
 								cursor.children.push_back(next);
 							});
 
-							core::sort(cursor.children, [](Entity left, Entity right) {
-								return left.id() < right.id();
-							});
+							core::sort(cursor.children, SortEntityIdCond{});
 
 							if (!cursor.children.empty()) {
 								loadedChildren = true;
@@ -2306,6 +2304,8 @@ namespace gaia {
 						else
 							match_archetype_or<Style>(ctx);
 					}
+					// idsToMatchData lived inside the loop. Do not leave the context pointing at it.
+					ctx.idsToMatch = {};
 
 					return true;
 				}

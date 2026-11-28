@@ -98,6 +98,11 @@ namespace gaia {
 			friend struct ComponentSetter;
 			friend void lock(World&);
 			friend void unlock(World&);
+			friend EntityContainer* try_fetch_mut(World&, Entity);
+#if GAIA_USE_SAFE_ENTITY
+			friend void safe_entity_acquire(World&, Entity);
+			friend void safe_entity_release(World&, Entity);
+#endif
 			friend QueryMatchScratch& query_match_scratch_acquire(World&);
 			friend void query_match_scratch_release(World&, bool);
 			friend uint32_t world_component_index_bucket_size(const World&, Entity);
@@ -539,23 +544,11 @@ namespace gaia {
 			//! \tparam TriggerSetEffects Triggers set side effects if true.
 			//! \param entity Entity or exact pair record being modified.
 			//! \param ec Current storage record for \a entity.
-			template <
-					typename T
-#if GAIA_ENABLE_HOOKS
-					,
-					bool TriggerSetEffects
-#endif
-					>
+			template <typename T, bool TriggerSetEffects>
 			void modify_table_inter(Entity entity, EntityContainer& ec) {
 				(void)entity;
 
-				ec.pChunk->template modify<
-						T
-#if GAIA_ENABLE_HOOKS
-						,
-						TriggerSetEffects
-#endif
-						>();
+				ec.pChunk->template modify<T, TriggerSetEffects>();
 
 #if GAIA_OBSERVERS_ENABLED
 				if constexpr (TriggerSetEffects) {
@@ -807,8 +800,8 @@ namespace gaia {
 			//! Id assigned to the next created archetype
 			ArchetypeId m_nextArchetypeId = 0;
 
-			//! TODO: Use this empty space for something
-			uint32_t m_emptySpace1 = 0;
+			//! Lifespan a newly created archetype starts with, see set_default_max_lifespan()
+			uint32_t m_defaultMaxLifespan = Archetype::MAX_ARCHETYPE_LIFESPAN;
 
 			//! Entity records
 			EntityContainers m_recs;
@@ -831,6 +824,12 @@ namespace gaia {
 			cnt::set<ArchetypeLookupKey> m_reqArchetypesToDel;
 			//! Entities requested to be deleted
 			cnt::set<EntityLookupKey> m_reqEntitiesToDel;
+			//! Rows of delete-requested archetypes waiting for their own deletion rules
+			cnt::darray<Entity> m_archetypeRowsToDel;
+			//! Nesting depth of deletion requests. Queued archetype rows are deleted when it returns to zero.
+			uint32_t m_archetypeRowDelDepth = 0;
+			//! Record of the archetype row whose cleanup rules are running. It stays valid meanwhile.
+			const EntityContainer* m_pArchetypeRowInRules = nullptr;
 
 #if GAIA_OBSERVERS_ENABLED
 			//! Observers
@@ -891,8 +890,21 @@ namespace gaia {
 			//! Monotonic stamp used with m_entityVisitStamps for O(1) per-call dedup.
 			mutable uint64_t m_entityVisitStamp = 0;
 
+#if GAIA_USE_SAFE_ENTITY
+			//! Depth of chunk operations that can run component destructors, see CompDtorScope.
+			uint32_t m_compDtorDepth = 0;
+			//! Entities whose last SafeEntity reference was released by a component destructor or while the
+			//! world was locked. A structural change was not possible then, so the next frame_cleanup() deletes them.
+			cnt::darray<Entity> m_safeEntityDels;
+#endif
+			//! Deepest m_entitiesDeleting searched linearly. Deeper stacks are mirrored in m_entitiesDeletingSet.
+			static constexpr uint32_t EntitiesDeletingScanMax = 16;
 			//! Active entity-deletion stack used to suppress duplicate reentrant deletion.
-			cnt::darray_ext<Entity, 16> m_entitiesDeleting;
+			cnt::darray_ext<Entity, EntitiesDeletingScanMax> m_entitiesDeleting;
+			//! Mirrors m_entitiesDeleting while it is deeper than EntitiesDeletingScanMax, and is empty otherwise.
+			//! Bulk archetype deletion puts every row on the stack at once, so a linear scan would be quadratic.
+			//! Shallow stacks, the per-entity case, skip the hashing.
+			cnt::set<EntityLookupKey> m_entitiesDeletingSet;
 			//! Array of chunks to delete
 			cnt::darray<ArchetypeChunkPair> m_chunksToDel;
 			//! Array of archetypes to delete
@@ -1095,10 +1107,22 @@ namespace gaia {
 			//----------------------------------------------------------------------
 
 			//! Returns whether the record is already in delete-requested state.
-			//! Covers both explicit per-entity deletion and archetype-level forced teardown.
+			//! Covers both explicit per-entity deletion and archetype-level forced teardown. The one
+			//! exception is the archetype row whose cleanup rules are running: like an entity deleted on its
+			//! own, it stays valid until they finish.
 			//! \param ec Entity container record
 			//! \return True if the record is marked for deletion. False otherwise.
-			GAIA_NODISCARD static bool is_req_del(const EntityContainer& ec) {
+			GAIA_NODISCARD bool is_req_del(const EntityContainer& ec) const {
+				if ((ec.flags & EntityContainerFlags::DeleteRequested) != 0)
+					return true;
+				return is_req_del_or_queued(ec) && &ec != m_pArchetypeRowInRules;
+			}
+
+			//! Returns whether the record is delete-requested or waits as a row of a delete-requested
+			//! archetype. Either way, deleting it again must not start another deletion.
+			//! \param ec Entity container record
+			//! \return True if the record is marked or queued for deletion. False otherwise.
+			GAIA_NODISCARD static bool is_req_del_or_queued(const EntityContainer& ec) {
 				if ((ec.flags & EntityContainerFlags::DeleteRequested) != 0)
 					return true;
 				GAIA_ASSERT((ec.flags & EntityContainerFlags::Load) == 0);
@@ -1147,6 +1171,9 @@ namespace gaia {
 			//! \param entity Entity to inspect.
 			//! \return True when deletion is active for \a entity.
 			GAIA_NODISCARD bool entity_deletion_active(Entity entity) const {
+				if GAIA_UNLIKELY (m_entitiesDeleting.size() > EntitiesDeletingScanMax)
+					return m_entitiesDeletingSet.contains(EntityLookupKey(entity));
+
 				for (auto deleting: m_entitiesDeleting) {
 					if (deleting == entity)
 						return true;
@@ -1159,6 +1186,8 @@ namespace gaia {
 			void entity_deletion_enter(Entity entity) {
 				GAIA_ASSERT(!entity_deletion_active(entity));
 				m_entitiesDeleting.push_back(entity);
+				if GAIA_UNLIKELY (m_entitiesDeleting.size() > EntitiesDeletingScanMax)
+					entity_deletion_set_enter();
 			}
 
 			//! Removes \a entity from the active deletion stack.
@@ -1166,7 +1195,30 @@ namespace gaia {
 			void entity_deletion_leave([[maybe_unused]] Entity entity) {
 				GAIA_ASSERT(!m_entitiesDeleting.empty());
 				GAIA_ASSERT(m_entitiesDeleting.back() == entity);
+				if GAIA_UNLIKELY (m_entitiesDeleting.size() > EntitiesDeletingScanMax)
+					entity_deletion_set_leave();
 				m_entitiesDeleting.pop_back();
+			}
+
+			//! Adds the entity just pushed on a deep m_entitiesDeleting to m_entitiesDeletingSet. The push that
+			//! crosses EntitiesDeletingScanMax adds the whole stack. Kept out of line so the shallow path stays small.
+			GAIA_NOINLINE void entity_deletion_set_enter() {
+				if (m_entitiesDeleting.size() == EntitiesDeletingScanMax + 1) {
+					for (auto deleting: m_entitiesDeleting)
+						m_entitiesDeletingSet.insert(EntityLookupKey(deleting));
+				} else
+					m_entitiesDeletingSet.insert(EntityLookupKey(m_entitiesDeleting.back()));
+			}
+
+			//! Removes the top of a deep m_entitiesDeleting from m_entitiesDeletingSet before it is popped. The pop
+			//! that returns to EntitiesDeletingScanMax empties the set entry by entry, as clear() would cost as much
+			//! as the capacity a bulk deletion left behind.
+			GAIA_NOINLINE void entity_deletion_set_leave() {
+				if (m_entitiesDeleting.size() == EntitiesDeletingScanMax + 1) {
+					for (auto deleting: m_entitiesDeleting)
+						m_entitiesDeletingSet.erase(EntityLookupKey(deleting));
+				} else
+					m_entitiesDeletingSet.erase(EntityLookupKey(m_entitiesDeleting.back()));
 			}
 
 			//! Returns whether \a entity is marked DontFragment.
@@ -3455,9 +3507,7 @@ namespace gaia {
 						pairs.push_back(Pair(relation, target));
 					}
 
-					core::sort(pairs.begin(), pairs.end(), [](Entity left, Entity right) {
-						return left < right;
-					});
+					core::sort(pairs.begin(), pairs.end(), core::is_smaller<Entity>{});
 					for (auto pair: pairs) {
 						if (can_del(pair))
 							handle_del_nonfragmenting_relation(pair);
@@ -3595,35 +3645,13 @@ namespace gaia {
 				//! Removes a name lookup entry and releases owned storage.
 				//! \param key Name lookup key to remove.
 				void del_name_inter(EntityNameLookupKey key) {
-					const auto it = m_world.m_nameToEntity.find(key);
-					// If the assert is hit it means the pointer to the name string was invalidated or became dangling.
-					// That should not be possible for strings managed internally so the only other option is user-managed
-					// strings are broken.
-					GAIA_ASSERT(it != m_world.m_nameToEntity.end());
-					if (it != m_world.m_nameToEntity.end()) {
-						// Release memory allocated for the string if we own it
-						if (it->first.owned())
-							mem::mem_free((void*)key.str());
-
-						m_world.m_nameToEntity.erase(it);
-					}
+					World::del_name_lookup(m_world.m_nameToEntity, key);
 				}
 
 				//! Removes an alias lookup entry and releases owned storage.
 				//! \param key Alias lookup key to remove.
 				void del_alias_inter(EntityNameLookupKey key) {
-					const auto it = m_world.m_aliasToEntity.find(key);
-					// If the assert is hit it means the pointer to the name string was invalidated or became dangling.
-					// That should not be possible for strings managed internally so the only other option is user-managed
-					// strings are broken.
-					GAIA_ASSERT(it != m_world.m_aliasToEntity.end());
-					if (it != m_world.m_aliasToEntity.end()) {
-						// Release memory allocated for the string if we own it
-						if (it->first.owned())
-							mem::mem_free((void*)key.str());
-
-						m_world.m_aliasToEntity.erase(it);
-					}
+					World::del_name_lookup(m_world.m_aliasToEntity, key);
 				}
 
 				//! Assigns or removes an entity name.
@@ -5205,8 +5233,6 @@ namespace gaia {
 	#endif
 	#if GAIA_ENABLE_ADD_DEL_HOOKS
 				const bool inspectHookTerms = m_compCache.hooks_accessed();
-	#else
-				constexpr bool inspectHookTerms = false;
 	#endif
 				cnt::darray_ext<Entity, 32> observerTerms;
 				cnt::darray_ext<Entity, 32> hookTerms;
@@ -5619,9 +5645,7 @@ namespace gaia {
 						out.push_back(Pair(relKey.entity(), target));
 				}
 
-				core::sort(out.begin(), out.end(), [](Entity left, Entity right) {
-					return left < right;
-				});
+				core::sort(out.begin(), out.end(), core::is_smaller<Entity>{});
 			}
 
 			//! Copies directly owned non-fragmenting relation pairs without dispatching add notifications.
@@ -6127,7 +6151,7 @@ namespace gaia {
 			//! \return Spawned instance.
 			GAIA_NODISCARD Entity instantiate_prefab_node_inter(
 					Entity prefabEntity, Archetype* pDstArchetype, Entity parentInstance, EntitySpan copiedSparseIds,
-					EntitySpan addedIds, EntitySpan addHookIds) {
+					EntitySpan addedIds, [[maybe_unused]] EntitySpan addHookIds) {
 				GAIA_ASSERT(valid(prefabEntity));
 				GAIA_ASSERT(has_direct(prefabEntity, Prefab));
 				GAIA_ASSERT(pDstArchetype != nullptr);
@@ -6681,9 +6705,7 @@ namespace gaia {
 					sources(Parent, queue[i], collectChild);
 					sources(ChildOf, queue[i], collectChild);
 
-					core::sort(children, [](Entity left, Entity right) {
-						return left.id() < right.id();
-					});
+					core::sort(children, SortEntityIdCond{});
 
 					for (const auto child: children) {
 						if (has_direct(child, isPair)) {
@@ -6708,24 +6730,20 @@ namespace gaia {
 
 				if (!entity.pair()) {
 					cnt::darray_ext<Entity, 64> pairEntities;
-					if (const auto* pTargets = targets(entity)) {
-						for (auto targetKey: *pTargets)
-							pairEntities.push_back(Pair(entity, targetKey.entity()));
-					}
-					if (const auto* pRelations = relations(entity)) {
-						for (auto relationKey: *pRelations) {
-							const auto relation = relationKey.entity();
-							if (relation != entity)
-								pairEntities.push_back(Pair(relation, entity));
-						}
-					}
+					collect_entity_pairs(entity, pairEntities);
 
 					auto& ec = fetch(entity);
 					handle_del_entity(ec, entity, EntitySpan{pairEntities.data(), pairEntities.size()});
-					return;
-				}
+				} else
+					del_inter(entity);
 
-				del_inter(entity);
+#if GAIA_USE_SAFE_ENTITY
+				// Destroying the entity's components may have released the last SafeEntity reference to others.
+				// Once the outermost deletion is done, nothing is in use anymore and they can go right away.
+				if (!m_safeEntityDels.empty() && m_entitiesDeleting.empty() && m_archetypeRowDelDepth == 0 &&
+						m_compDtorDepth == 0 && !locked())
+					del_released_safe_entities();
+#endif
 			}
 
 			//! Removes an \a object from \a entity if possible.
@@ -6893,13 +6911,7 @@ namespace gaia {
 			//! \tparam T Component type
 			//! \tparam TriggerSetEffects Triggers set side effects if true
 			//! \param entity Entity or exact pair record whose component version is updated.
-			template <
-					typename T
-#if GAIA_ENABLE_HOOKS
-					,
-					bool TriggerSetEffects
-#endif
-					>
+			template <typename T, bool TriggerSetEffects>
 			void modify(Entity entity) {
 				GAIA_ASSERT(valid(entity));
 
@@ -6923,13 +6935,7 @@ namespace gaia {
 				}
 
 				auto& ec = cont(entity);
-				modify_table_inter<
-						T
-#if GAIA_ENABLE_HOOKS
-						,
-						TriggerSetEffects
-#endif
-						>(entity, ec);
+				modify_table_inter<T, TriggerSetEffects>(entity, ec);
 			}
 
 			//! Marks component type `T` as modified on an exact pair record.
@@ -6937,34 +6943,16 @@ namespace gaia {
 			//! \tparam T Component type.
 			//! \tparam TriggerSetEffects Triggers set side effects if true.
 			//! \param entity Pair record whose component version is updated.
-			template <
-					typename T
-#if GAIA_ENABLE_HOOKS
-					,
-					bool TriggerSetEffects
-#endif
-					>
+			template <typename T, bool TriggerSetEffects>
 			void modify(Pair entity) {
 				const auto source = (Entity)entity;
 				GAIA_ASSERT(valid(source));
 
 				if constexpr (uses_ct_sparse_storage<T>()) {
-					modify<
-							T
-#if GAIA_ENABLE_HOOKS
-							,
-							TriggerSetEffects
-#endif
-							>(source);
+					modify<T, TriggerSetEffects>(source);
 				} else {
 					auto& ec = fetch(source);
-					modify_table_inter<
-							T
-#if GAIA_ENABLE_HOOKS
-							,
-							TriggerSetEffects
-#endif
-							>(source, ec);
+					modify_table_inter<T, TriggerSetEffects>(source, ec);
 				}
 			}
 
@@ -6977,13 +6965,7 @@ namespace gaia {
 			//! \tparam TriggerSetEffects Triggers set side effects if true
 			//! \param entity Entity or exact pair record whose component version is updated.
 			//! \param object Component entity associated with \p T.
-			template <
-					typename T
-#if GAIA_ENABLE_HOOKS
-					,
-					bool TriggerSetEffects
-#endif
-					>
+			template <typename T, bool TriggerSetEffects>
 			void modify(Entity entity, Entity object) {
 				GAIA_ASSERT(valid(entity));
 				GAIA_ASSERT(valid(object));
@@ -7017,13 +6999,7 @@ namespace gaia {
 			//! \tparam TriggerSetEffects Triggers set side effects if true.
 			//! \param entity Pair record whose component version is updated.
 			//! \param object Component entity associated with \p T.
-			template <
-					typename T
-#if GAIA_ENABLE_HOOKS
-					,
-					bool TriggerSetEffects
-#endif
-					>
+			template <typename T, bool TriggerSetEffects>
 			void modify(Pair entity, Entity object) {
 				const auto source = (Entity)entity;
 				GAIA_ASSERT(valid(source));
@@ -7032,13 +7008,7 @@ namespace gaia {
 				using FT = typename component_type_t<T>::TypeFull;
 				if constexpr (supports_sparse_component_storage<FT>()) {
 					if (can_use_sparse_component_storage<FT>(object)) {
-						modify<
-								T
-#if GAIA_ENABLE_HOOKS
-								,
-								TriggerSetEffects
-#endif
-								>(source, object);
+						modify<T, TriggerSetEffects>(source, object);
 						return;
 					}
 				}
@@ -7863,9 +7833,7 @@ namespace gaia {
 								extra.push_back(Pair(relKey.entity(), target));
 						}
 					}
-					core::sort(extra.begin(), extra.end(), [](Entity left, Entity right) {
-						return left < right;
-					});
+					core::sort(extra.begin(), extra.end(), core::is_smaller<Entity>{});
 					for (const auto id: extra) {
 						if (!onId(id))
 							return false;
@@ -7893,9 +7861,7 @@ namespace gaia {
 						return true;
 					});
 				}
-				core::sort(inheritedIds.begin(), inheritedIds.end(), [](Entity left, Entity right) {
-					return left < right;
-				});
+				core::sort(inheritedIds.begin(), inheritedIds.end(), core::is_smaller<Entity>{});
 				for (const auto id: inheritedIds) {
 					if (!func(id))
 						return false;
@@ -8725,9 +8691,7 @@ namespace gaia {
 						children.push_back(source);
 					});
 
-					core::sort(children, [](Entity left, Entity right) {
-						return left.id() < right.id();
-					});
+					core::sort(children, SortEntityIdCond{});
 
 					for (auto child: children) {
 						cache.push_back(child);
@@ -9126,7 +9090,7 @@ namespace gaia {
 			GAIA_NODISCARD bool try_mark_entity_visited(Entity entity, uint64_t stamp) const {
 				GAIA_ASSERT(!entity.pair());
 				if (entity.id() >= m_entityVisitStamps.size())
-					m_entityVisitStamps.resize(m_recs.entities.size(), 0);
+					m_entityVisitStamps.resize(m_recs.entities.size(), 0, cnt::ResizePolicy::Scale);
 
 				auto& slot = m_entityVisitStamps[entity.id()];
 				if (slot == stamp)
@@ -9320,7 +9284,6 @@ namespace gaia {
 
 					for (const auto* pChunk: pArchetype->chunks()) {
 						const auto entities = pChunk->entity_view();
-						out.reserve(out.size() + (uint32_t)entities.size());
 						GAIA_EACH(entities)
 						out.push_back(entities[i]);
 					}
@@ -9507,9 +9470,7 @@ namespace gaia {
 						children.push_back(source);
 					});
 
-					core::sort(children, [](Entity left, Entity right) {
-						return left.id() < right.id();
-					});
+					core::sort(children, SortEntityIdCond{});
 
 					for (auto child: children) {
 						if (!enabled(child))
@@ -9562,9 +9523,7 @@ namespace gaia {
 						children.push_back(source);
 					});
 
-					core::sort(children, [](Entity left, Entity right) {
-						return left.id() < right.id();
-					});
+					core::sort(children, SortEntityIdCond{});
 
 					for (auto child: children) {
 						if (!enabled(child))
@@ -10049,11 +10008,18 @@ namespace gaia {
 				m_srcEntityVersions.erase(EntityLookupKey(entity));
 			}
 
+			//! Resets maximal lifespan of an archetype \a entity belongs to to the world's default.
+			//! \param entity Entity
+			//! \see set_default_max_lifespan()
+			void set_max_lifespan(Entity entity) {
+				set_max_lifespan(entity, m_defaultMaxLifespan);
+			}
+
 			//! Sets maximal lifespan of an archetype \a entity belongs to.
 			//! \param entity Entity
 			//! \param lifespan How many world updates an empty archetype is kept.
-			//!                 If zero, the archetype it kept indefinitely.
-			void set_max_lifespan(Entity entity, uint32_t lifespan = Archetype::MAX_ARCHETYPE_LIFESPAN) {
+			//!                 If zero, the archetype is kept indefinitely.
+			void set_max_lifespan(Entity entity, uint32_t lifespan) {
 				auto* pEc = try_live_record(entity);
 				if (pEc == nullptr)
 					return;
@@ -10066,6 +10032,20 @@ namespace gaia {
 					// The archetype used to be immortal but not anymore
 					try_enqueue_archetype_for_deletion(*ec.pArchetype);
 				}
+			}
+
+			//! Sets the lifespan archetypes created from now on start with.
+			//! \param lifespan How many world updates an empty archetype is kept.
+			//!                 If zero, such archetypes are kept indefinitely.
+			void set_default_max_lifespan(uint32_t lifespan) {
+				GAIA_ASSERT(lifespan <= Archetype::MAX_ARCHETYPE_LIFESPAN);
+				m_defaultMaxLifespan = lifespan;
+			}
+
+			//! Returns the lifespan archetypes created from now on start with.
+			//! \return How many world updates an empty archetype is kept, zero when kept indefinitely.
+			GAIA_NODISCARD uint32_t default_max_lifespan() const {
+				return m_defaultMaxLifespan;
 			}
 
 			//----------------------------------------------------------------------
@@ -10083,6 +10063,10 @@ namespace gaia {
 			void frame_cleanup() {
 #if GAIA_OBSERVERS_ENABLED && GAIA_ASSERT_ENABLED
 				GAIA_ASSERT(!observer_callback_active());
+#endif
+
+#if GAIA_USE_SAFE_ENTITY
+				del_released_safe_entities();
 #endif
 
 				// Finish deleting entities
@@ -10171,7 +10155,10 @@ namespace gaia {
 				util::log_flush();
 			}
 
-			//! Clears the world so that all its entities and components are released
+			//! Clears the world so that all its entities and components are released.
+			//! Invalidates retained queries, including uncached plans and pending builder commands.
+			//! Retained queries become empty builders. Reauthor their terms using the new world's ids.
+			//! Cache settings, user context and main-thread requirements are preserved.
 			void cleanup() {
 				cleanup_inter();
 
@@ -10251,10 +10238,25 @@ namespace gaia {
 					m_queryCache.clear_archetype_tracking();
 					m_reqArchetypesToDel = {};
 					m_reqEntitiesToDel = {};
+					m_archetypeRowsToDel = {};
 					m_entitiesDeleting = {};
+					m_entitiesDeletingSet = {};
+#if GAIA_USE_SAFE_ENTITY
+					m_safeEntityDels = {};
+#endif
 					m_chunksToDel = {};
 					m_archetypesToDel = {};
 				}
+
+				// Reset every WeakEntity before its record goes. Cleanup restarts ids, so a surviving one
+				// could name a new entity, and one held outside a destroyed world would point into it.
+				// Components destroyed below then find no tracker to release.
+#if GAIA_USE_WEAK_ENTITY
+				for (auto& ec: m_recs.entities)
+					invalidate_weak_entities(ec);
+				for (auto it = m_recs.pair_record_begin(); it != m_recs.pair_record_end(); ++it)
+					invalidate_weak_entities(it->second);
+#endif
 
 				// Clear entities
 				m_recs.entities = {};
@@ -10339,7 +10341,7 @@ namespace gaia {
 			//! \param ec Entity record to validate.
 			//! \param entityExpected Complete entity expected at the record location.
 			//! \return True when the record still represents the expected entity.
-			GAIA_NODISCARD static bool valid(const EntityContainer& ec, [[maybe_unused]] Entity entityExpected) {
+			GAIA_NODISCARD bool valid(const EntityContainer& ec, [[maybe_unused]] Entity entityExpected) const {
 				if ((ec.flags & EntityContainerFlags::Load) != 0) {
 					return entityExpected.id() == ec.idx && entityExpected.gen() == ec.data.gen &&
 								 entityExpected.entity() == (bool)ec.data.ent && entityExpected.pair() == (bool)ec.data.pair;
@@ -10567,9 +10569,7 @@ namespace gaia {
 					if (store.func_count(store.pStore) != 0)
 						components.push_back(compKey.entity());
 				}
-				core::sort(components, [](Entity left, Entity right) {
-					return left.value() < right.value();
-				});
+				core::sort(components, core::is_smaller<Entity>{});
 
 				s.save((uint32_t)components.size());
 				for (auto component: components) {
@@ -10582,9 +10582,7 @@ namespace gaia {
 
 					cnt::darray<Entity> owners;
 					store.func_collect_entities(store.pStore, owners);
-					core::sort(owners, [](Entity left, Entity right) {
-						return left.value() < right.value();
-					});
+					core::sort(owners, core::is_smaller<Entity>{});
 
 					s.save(component);
 					s.save((uint32_t)owners.size());
@@ -10636,6 +10634,26 @@ namespace gaia {
 				return true;
 			}
 
+			//! Resolves the archetype and chunk indices load() stored in a loaded record's pointers.
+			//! A record saved without a location belongs to a deleted entity, whose deletion is queued again.
+			//! \param ec Loaded record.
+			//! \param entity Entity or pair the record belongs to.
+			void load_record_location(EntityContainer& ec, Entity entity) {
+				const auto archetypeIdx = (uint32_t)((uintptr_t)ec.pArchetype); // Decode the archetype idx
+				const auto chunkIdx = (uint32_t)((uintptr_t)ec.pChunk); // Decode the chunk idx
+				if (archetypeIdx == (uint32_t)BadIndex) {
+					ec.pArchetype = nullptr;
+					ec.pChunk = nullptr;
+					ec.pEntity = nullptr;
+					m_reqEntitiesToDel.insert(EntityLookupKey(entity));
+					return;
+				}
+
+				ec.pArchetype = m_archetypes[archetypeIdx];
+				ec.pChunk = ec.pArchetype->chunks()[chunkIdx];
+				ec.pEntity = &ec.pChunk->entity_view()[ec.row];
+			}
+
 			//! Serializes the complete world into an initialized serializer.
 			//! \param s Destination serializer.
 			void save_to(ser::serializer s) const {
@@ -10657,17 +10675,27 @@ namespace gaia {
 						s.save(ec.dataRaw);
 						s.save(ec.row);
 						GAIA_ASSERT((ec.flags & EntityContainerFlags::Load) == 0);
-						s.save(ec.flags); // ignore Load
 
+						// A deleted entity whose record is not freed yet, because archetypes still use its id or a
+						// SafeEntity references it, has no storage left. It is saved without a location and loads
+						// as a pending deletion, which the next frame_cleanup() finishes.
+						const bool deleted = (ec.flags & EntityContainerFlags::DeleteRequested) != 0;
+						auto flags = ec.flags;
 #if GAIA_USE_SAFE_ENTITY
-						s.save(ec.refCnt);
+						// SafeEntity handles do not survive a load, so only the world's own reference is saved.
+						// A deletion that waited for handles is dropped along with them.
+						if (!deleted)
+							flags &= (EntityContainerFlagsType)(~(EntityContainerFlagsType)EntityContainerFlags::RefDecreased);
+						s.save(flags); // ignore Load
+						s.save((uint32_t)(deleted ? 0 : 1));
 #else
+						s.save(flags); // ignore Load
 						s.save((uint32_t)0);
 #endif
 
-						uint32_t archetypeIdx = ec.pArchetype->list_idx();
+						const uint32_t archetypeIdx = deleted ? (uint32_t)BadIndex : ec.pArchetype->list_idx();
 						s.save(archetypeIdx);
-						uint32_t chunkIdx = ec.pChunk->idx();
+						const uint32_t chunkIdx = deleted ? (uint32_t)BadIndex : ec.pChunk->idx();
 						s.save(chunkIdx);
 					};
 
@@ -11096,11 +11124,7 @@ namespace gaia {
 						ec.flags &= (EntityContainerFlagsType)(~(
 								EntityContainerFlagsType)EntityContainerFlags::Load); // Clear the load flag
 
-						const auto archetypeIdx = (ArchetypeId)((uintptr_t)ec.pArchetype); // Decode the archetype idx
-						ec.pArchetype = m_archetypes[archetypeIdx];
-						const uint32_t chunkIdx = (uint32_t)((uintptr_t)ec.pChunk); // Decode the chunk idx
-						ec.pChunk = ec.pArchetype->chunks()[chunkIdx];
-						ec.pEntity = &ec.pChunk->entity_view()[ec.row];
+						load_record_location(ec, EntityContainer::handle(ec));
 					}
 
 					for (auto it = m_recs.pair_record_begin(); it != m_recs.pair_record_end(); ++it) {
@@ -11115,11 +11139,7 @@ namespace gaia {
 						ec.flags &= (EntityContainerFlagsType)(~(
 								EntityContainerFlagsType)EntityContainerFlags::Load); // Clear the load flag
 
-						const auto archetypeIdx = (ArchetypeId)((uintptr_t)ec.pArchetype); // Decode the archetype idx
-						ec.pArchetype = m_archetypes[archetypeIdx];
-						const uint32_t chunkIdx = (uint32_t)((uintptr_t)ec.pChunk); // Decode the chunk idx
-						ec.pChunk = ec.pArchetype->chunks()[chunkIdx];
-						ec.pEntity = &ec.pChunk->entity_view()[ec.row];
+						load_record_location(ec, pair.first.entity());
 					}
 				}
 
@@ -11157,6 +11177,9 @@ namespace gaia {
 				for (const auto& ec: m_recs.entities) {
 					GAIA_ASSERT(ec.idx < m_recs.entities.size());
 					GAIA_ASSERT(m_recs.entities.handle(ec.idx) == EntityContainer::handle(ec));
+					// Deleted entities waiting for their record to be freed have no storage
+					if ((ec.flags & EntityContainerFlags::DeleteRequested) != 0)
+						continue;
 					GAIA_ASSERT(ec.pArchetype != nullptr);
 					GAIA_ASSERT(ec.pChunk != nullptr);
 					GAIA_ASSERT(ec.pEntity != nullptr);
@@ -11227,7 +11250,8 @@ namespace gaia {
 					m_aliasToEntity = {};
 					for (auto& ec: m_recs.entities) {
 						const auto entity = EntityContainer::handle(ec);
-						if (entity.pair())
+						// Deleted entities waiting for their record to be freed have no storage
+						if (entity.pair() || ec.pChunk == nullptr)
 							continue;
 
 						const auto compIdx = core::get_index(ec.pChunk->ids_view(), GAIA_ID(EntityDesc));
@@ -11295,10 +11319,31 @@ namespace gaia {
 				});
 			}
 
+#if GAIA_USE_SAFE_ENTITY
+			//! Marks a chunk operation that can run component destructors. A SafeEntity released by one of them
+			//! must not delete its entity right away, as that would change structures the operation is using.
+			class CompDtorScope {
+				World& m_world;
+
+			public:
+				explicit CompDtorScope(World& world): m_world(world) {
+					++m_world.m_compDtorDepth;
+				}
+				~CompDtorScope() {
+					--m_world.m_compDtorDepth;
+				}
+				CompDtorScope(const CompDtorScope&) = delete;
+				CompDtorScope& operator=(const CompDtorScope&) = delete;
+			};
+#endif
+
 			//! Remove a chunk from its archetype.
 			//! \param archetype Archetype we remove the chunk from
 			//! \param chunk Chunk we are removing
 			void remove_chunk(Archetype& archetype, Chunk& chunk) {
+#if GAIA_USE_SAFE_ENTITY
+				CompDtorScope dtorScope(*this);
+#endif
 				archetype.del(&chunk);
 				try_enqueue_archetype_for_deletion(archetype);
 			}
@@ -11325,6 +11370,9 @@ namespace gaia {
 			//! \param chunk Chunk we remove the entity from
 			//! \param row Index of entity within its chunk
 			void remove_entity(Archetype& archetype, Chunk& chunk, uint16_t row) {
+#if GAIA_USE_SAFE_ENTITY
+				CompDtorScope dtorScope(*this);
+#endif
 				archetype.remove_entity(chunk, row, m_recs);
 				try_enqueue_chunk_for_deletion(archetype, chunk);
 			}
@@ -11946,6 +11994,7 @@ namespace gaia {
 			GAIA_NODISCARD Archetype* create_archetype(EntitySpan entities) {
 				GAIA_ASSERT(m_nextArchetypeId < (decltype(m_nextArchetypeId))-1);
 				auto* pArchetype = Archetype::create(*this, m_nextArchetypeId++, m_worldVersion, entities);
+				pArchetype->set_max_lifespan(m_defaultMaxLifespan);
 
 				const auto entityCnt = (uint32_t)entities.size();
 				GAIA_FOR(entityCnt) {
@@ -12331,6 +12380,51 @@ namespace gaia {
 				EntityBuilder(*this, entity).del_name();
 			}
 
+			//! Removes a name or alias lookup entry and releases owned storage.
+			//! \param lookup Name or alias lookup map.
+			//! \param key Lookup key to remove.
+			static void del_name_lookup(cnt::map<EntityNameLookupKey, Entity>& lookup, EntityNameLookupKey key) {
+				const auto it = lookup.find(key);
+				// If the assert is hit it means the pointer to the name string was invalidated or became dangling.
+				// That should not be possible for strings managed internally so the only other option is user-managed
+				// strings are broken.
+				GAIA_ASSERT(it != lookup.end());
+				if (it != lookup.end()) {
+					// Release memory allocated for the string if we own it
+					if (it->first.owned())
+						mem::mem_free((void*)key.str());
+
+					lookup.erase(it);
+				}
+			}
+
+			//! Releases the name and alias of an entity whose row is about to be destroyed.
+			//! The row keeps its EntityDesc, so unlike del_name() no archetype move happens.
+			//! \param ec Entity container associated with \a entity.
+			//! \param entity Entity being deleted.
+			void del_entity_names(EntityContainer& ec, Entity entity) {
+				if (entity.pair())
+					return;
+
+				const auto compIdx = core::get_index(ec.pChunk->ids_view(), GAIA_ID(EntityDesc));
+				if (compIdx == BadIndex)
+					return;
+
+				auto* pDesc = reinterpret_cast<EntityDesc*>(ec.pChunk->comp_ptr_mut_gen<false>(compIdx, ec.row));
+				GAIA_ASSERT(core::check_alignment(pDesc));
+				if (pDesc->name != nullptr) {
+					del_name_lookup(m_nameToEntity, EntityNameLookupKey(pDesc->name, pDesc->name_len, 0));
+					invalidate_scope_path_cache();
+					pDesc->name = nullptr;
+					pDesc->name_len = 0;
+				}
+				if (pDesc->alias != nullptr) {
+					del_name_lookup(m_aliasToEntity, EntityNameLookupKey(pDesc->alias, pDesc->alias_len, 0));
+					pDesc->alias = nullptr;
+					pDesc->alias_len = 0;
+				}
+			}
+
 			//! Deletes an entity along with all data associated with it.
 			//! Ignored for invalid entities or pairs.
 			//! \param entity Entity to delete
@@ -12373,10 +12467,10 @@ namespace gaia {
 #endif
 
 					// Remove the entity from its chunk.
-					// We call del_name first because remove_entity calls component destructors.
+					// We release the names first because remove_entity calls component destructors.
 					// If the call was made inside invalidate_entity we would access a memory location
 					// which has already been destructed which is not nice.
-					del_name(ec, entity);
+					del_entity_names(ec, entity);
 					remove_entity(*ec.pArchetype, *ec.pChunk, ec.row);
 					remove_src_entity_version(entity);
 				}
@@ -12387,29 +12481,37 @@ namespace gaia {
 					invalidate_entity(entity);
 			}
 
-			//! Deletes all entities, and in turn their chunks, from \a archetype.
-			//! If an archetype forming entity is present, the chunk is treated as if it were empty
-			//! and normal dying procedure is applied to it. At the last dying tick the entity is
-			//! deleted so the chunk can be removed.
+			//! Destroys the chunks of the delete-requested \a archetype along with their rows.
+			//! Every row was requested for deletion on its own, so del_finalize_entities frees the records.
 			//! \param archetype Archetype whose entities should be deleted.
 			void del_entities(Archetype& archetype) {
+				// Rows that joined after the request still need their own deletion.
+				for (;;) {
+					cnt::darray<Entity> rows;
+					collect_unrequested_rows(archetype, rows);
+					if (rows.empty())
+						break;
+
+					ArchetypeRowDelScope scope(*this);
+					prepare_del_archetype_rows(archetype, rows);
+					for (const auto entity: rows)
+						m_archetypeRowsToDel.push_back(entity);
+				}
+
 				for (auto* pChunk: archetype.chunks()) {
-					auto ids = pChunk->entity_view();
-					for (auto e: ids) {
-						if (!valid(e))
+					validate_chunk(pChunk);
+
+					// The rows go with the chunk. Their records wait in m_reqEntitiesToDel.
+					for (auto e: pChunk->entity_view()) {
+						auto* pEc = try_fetch_record(e);
+						if (pEc == nullptr)
 							continue;
 
-#if GAIA_ASSERT_ENABLED
-						const auto& ec = fetch(e);
-
-						// We should never end up trying to delete a forbidden-to-delete entity
-						GAIA_ASSERT((ec.flags & EntityContainerFlags::OnDeleteTarget_Error) == 0);
-#endif
-
-						del_entity(e, true);
+						GAIA_ASSERT((pEc->flags & EntityContainerFlags::DeleteRequested) != 0);
+						pEc->pArchetype = nullptr;
+						pEc->pChunk = nullptr;
+						pEc->pEntity = nullptr;
 					}
-
-					validate_chunk(pChunk);
 
 					// If the chunk was already dying we need to remove it from the delete list
 					// because we can delete it right away.
@@ -12471,8 +12573,11 @@ namespace gaia {
 			void del_finalize_archetypes() {
 				GAIA_PROF_SCOPE(World::del_finalize_archetypes);
 
-				for (auto& key: m_reqArchetypesToDel) {
-					auto* pArchetype = key.archetype();
+				// Deleting rows that joined late can request more archetypes, so take them one at a time.
+				while (!m_reqArchetypesToDel.empty()) {
+					const auto it = m_reqArchetypesToDel.begin();
+					auto* pArchetype = it->archetype();
+					m_reqArchetypesToDel.erase(it);
 					if (pArchetype == nullptr)
 						continue;
 
@@ -12483,7 +12588,6 @@ namespace gaia {
 					// delete list and picked up by del_empty_archetypes. No need to call deletion from here.
 					// > del_empty_archetype(pArchetype);
 				}
-				m_reqArchetypesToDel.clear();
 			}
 
 			//! Try to delete all requested entities
@@ -12498,6 +12602,15 @@ namespace gaia {
 						++it;
 						continue;
 					}
+
+#if GAIA_USE_SAFE_ENTITY
+					// A cascade deletes the entity's data even while a SafeEntity references it. Keep the record
+					// until the last SafeEntity releases it, so the handle never touches a freed record.
+					if (const auto* pEc = try_fetch_record(e); pEc != nullptr && pEc->refCnt != 0) {
+						++it;
+						continue;
+					}
+#endif
 
 					// Requested entities are partially deleted. We only need to invalidate them.
 					invalidate_entity(e);
@@ -12719,39 +12832,336 @@ namespace gaia {
 				if (archetype.is_req_del())
 					return;
 
-				const bool unlinkIsRelations = archetype.pairs_is() != 0;
-				const bool notifyComponents = may_notify_del_entity_components(archetype) && !tearing_down();
-				if (unlinkIsRelations) {
-					for (const auto* pChunk: archetype.chunks()) {
-						for (const auto entity: pChunk->entity_view())
-							unlink_live_is_relations(entity);
-					}
-				}
-
-				if (notifyComponents) {
-					cnt::darray_ext<Entity, 32> entitiesToNotify;
-					for (const auto* pChunk: archetype.chunks()) {
-						for (const auto entity: pChunk->entity_view()) {
-							// Bulk cascade deletion bypasses req_del_inter(), so finish the same
-							// semantic bookkeeping while the entity and its payloads are still readable.
-							if (!entity_deletion_active(entity)) {
-								entity_deletion_enter(entity);
-								entitiesToNotify.push_back(entity);
-							}
-						}
-					}
-
-					// Mark every entity active before callbacks run. A callback can then request
-					// deletion of any entity in this archetype without recursively notifying it.
-					for (const auto entity: entitiesToNotify)
-						notify_del_entity_components(fetch(entity), entity);
-					for (uint32_t i = entitiesToNotify.size(); i > 0; --i)
-						entity_deletion_leave(entitiesToNotify[i - 1]);
-				}
+				cnt::darray<Entity> rows;
+				collect_unrequested_rows(archetype, rows);
+				prepare_del_archetype_rows(archetype, rows);
 
 				archetype.req_del();
 				update_version(m_archetypeDeleteVersion);
 				m_reqArchetypesToDel.insert(ArchetypeLookupKey(archetype.lookup_hash(), &archetype));
+
+				// A requested deletion outweighs the lifespan. An archetype kept indefinitely is never queued for
+				// deletion, so it becomes mortal: its last chunk queues it when it goes, or it is queued here when
+				// it holds no chunk.
+				if (archetype.max_lifespan() == 0) {
+					archetype.set_max_lifespan(1);
+					try_enqueue_archetype_for_deletion(archetype);
+				}
+
+				// The rows' own deletion rules move entities between archetypes. They run once the outermost
+				// request has marked every archetype it deletes, so no entity moves out of or into one.
+				GAIA_ASSERT(m_archetypeRowDelDepth != 0);
+				for (const auto entity: rows)
+					m_archetypeRowsToDel.push_back(entity);
+			}
+
+			//! Defers deleting queued archetype rows until the outermost deletion request finishes.
+			class ArchetypeRowDelScope {
+				World& m_world;
+
+			public:
+				explicit ArchetypeRowDelScope(World& world): m_world(world) {
+					++m_world.m_archetypeRowDelDepth;
+				}
+				~ArchetypeRowDelScope() {
+					if (--m_world.m_archetypeRowDelDepth == 0)
+						m_world.req_del_archetype_rows();
+				}
+				ArchetypeRowDelScope(const ArchetypeRowDelScope&) = delete;
+				ArchetypeRowDelScope& operator=(const ArchetypeRowDelScope&) = delete;
+			};
+
+			//! Collects the rows of \a archetype that have not been requested for deletion yet.
+			//! \param archetype Archetype to inspect.
+			//! \param[out] rows Receives the rows.
+			void collect_unrequested_rows(const Archetype& archetype, cnt::darray<Entity>& rows) {
+				for (const auto* pChunk: archetype.chunks()) {
+					for (const auto entity: pChunk->entity_view()) {
+						const auto* pEc = try_fetch_record(entity);
+						if (pEc != nullptr && (pEc->flags & EntityContainerFlags::DeleteRequested) == 0)
+							rows.push_back(entity);
+					}
+				}
+			}
+
+			//! Unlinks the Is relations of archetype rows about to be deleted, unregisters the rows that are
+			//! observers or systems, and notifies their component deletion while they are still readable.
+			//! \param archetype Archetype holding the rows.
+			//! \param rows Rows to prepare.
+			void prepare_del_archetype_rows(const Archetype& archetype, const cnt::darray<Entity>& rows) {
+				if (archetype.pairs_is() != 0) {
+					for (const auto entity: rows)
+						unlink_live_is_relations(entity);
+				}
+
+				// Unregister before notifying, as the per-entity path does. An entity already being deleted on
+				// its own unregisters there.
+				for (const auto entity: rows) {
+					if (!entity_deletion_active(entity))
+						del_entity_registrations(entity);
+				}
+
+				if (!may_notify_del_entity_components(archetype) || tearing_down())
+					return;
+
+				cnt::darray_ext<Entity, 32> entitiesToNotify;
+				for (const auto entity: rows) {
+					if (!entity_deletion_active(entity)) {
+						entity_deletion_enter(entity);
+						entitiesToNotify.push_back(entity);
+					}
+				}
+
+				// Mark every entity active before callbacks run. A callback can then request
+				// deletion of any entity in this archetype without recursively notifying it.
+				for (const auto entity: entitiesToNotify)
+					notify_del_entity_components(fetch(entity), entity);
+				for (uint32_t i = entitiesToNotify.size(); i > 0; --i)
+					entity_deletion_leave(entitiesToNotify[i - 1]);
+			}
+
+			//! Requests deletion of the queued rows of delete-requested archetypes. Their chunks are destroyed
+			//! in bulk, so each row gets everything else deleting it on its own would do: its deletion rules for
+			//! the entities referencing it, name, sparse and non-fragmenting data release, and a queued record
+			//! for del_finalize_entities.
+			void req_del_archetype_rows() {
+				// Requests made by the rows' rules queue more rows for this loop
+				++m_archetypeRowDelDepth;
+				while (!m_archetypeRowsToDel.empty()) {
+					auto rows = GAIA_MOV(m_archetypeRowsToDel);
+					m_archetypeRowsToDel = {};
+					// Grow the queue once rather than rehash it repeatedly while whole archetypes go in
+					m_reqEntitiesToDel.reserve(m_reqEntitiesToDel.size() + rows.size());
+					for (const auto entity: rows)
+						req_del_archetype_row(entity);
+				}
+				--m_archetypeRowDelDepth;
+			}
+
+			//! Requests deletion of one row of a delete-requested archetype. See req_del_archetype_rows.
+			//! \param entity Row prepared by prepare_del_archetype_rows.
+			void req_del_archetype_row(Entity entity) {
+				auto* pEc = try_fetch_record(entity);
+				// A callback or an earlier row's rules may have requested it already. A row that left its
+				// archetype keeps its chunk row, so it is not deleted here.
+				if (pEc == nullptr || (pEc->flags & EntityContainerFlags::DeleteRequested) != 0 || pEc->pArchetype == nullptr ||
+						!pEc->pArchetype->is_req_del())
+					return;
+
+				auto& ec = *pEc;
+				if ((ec.flags & (EntityContainerFlags::OnDelete_Error | EntityContainerFlags::OnDeleteTarget_Error)) != 0) {
+					GAIA_ASSERT2(false, "Trying to delete an entity that is forbidden from being deleted");
+					GAIA_LOG_E(
+							"Trying to delete an entity [%u.%u] that is forbidden from being deleted", entity.id(), entity.gen());
+					// Its chunk goes regardless. Keep the record and everything referencing it untouched.
+					ec.req_del();
+					invalidate_weak_entities(ec);
+					return;
+				}
+
+#if GAIA_USE_SAFE_ENTITY
+				release_world_ref(ec);
+#endif
+
+				// An entity already being deleted on its own applies its rules and deletes its pairs there,
+				// once everything its rules delete is marked. Deleting a pair earlier would remove it from
+				// entities that are about to be deleted, letting them survive.
+				{
+					// The rules resolve the row the way they resolve an entity deleted on its own
+					GAIA_ASSERT(m_pArchetypeRowInRules == nullptr);
+					m_pArchetypeRowInRules = &ec;
+
+					// Also covers an entity whose own target rules deleted its archetype, which returns before
+					// unregistering. Unregistering twice is harmless.
+					del_entity_registrations(entity);
+
+					if (!entity_deletion_active(entity)) {
+						cnt::darray_ext<Entity, 64> pairEntities;
+						if (!entity.pair())
+							collect_entity_pairs(entity, pairEntities);
+
+						entity_deletion_enter(entity);
+						// A pair row does not apply its target's OnDeleteTarget rules. Deleting the target does.
+						if (!entity.pair())
+							del_entity_target_rules(ec, entity);
+						del_entity_id_rules(ec, entity);
+						del_pair_entities(EntitySpan{pairEntities.data(), pairEntities.size()});
+						entity_deletion_leave(entity);
+					}
+
+					m_pArchetypeRowInRules = nullptr;
+				}
+
+				// A structural change made from a callback while the rules ran may have moved the row out. It then
+				// keeps its new chunk row and must not be deleted here.
+				if (ec.pArchetype == nullptr || !ec.pArchetype->is_req_del())
+					return;
+
+#if GAIA_OBSERVERS_ENABLED
+				del_nonfragmenting_relation_source_observed(entity);
+#endif
+				del_nonfragmenting_relation_source(entity);
+				del_entity_names(ec, entity);
+				remove_src_entity_version(entity);
+				del_sparse_components(entity);
+
+				ec.req_del();
+				invalidate_weak_entities(ec);
+				m_reqEntitiesToDel.insert(EntityLookupKey(entity));
+			}
+
+#if GAIA_USE_SAFE_ENTITY
+			//! Drops the reference the world holds on an entity since its creation.
+			//! Afterwards only SafeEntity handles keep its refCnt above zero.
+			//! \param ec Entity container of the entity being deleted.
+			static void release_world_ref(EntityContainer& ec) {
+				if ((ec.flags & EntityContainerFlags::RefDecreased) != 0)
+					return;
+
+				--ec.refCnt;
+				ec.flags |= EntityContainerFlags::RefDecreased;
+			}
+
+			//! Adds a SafeEntity reference to \a entity. A pair also references its relation and target,
+			//! because a pair id names its endpoints by id only. While their ids stay in use, no recycled
+			//! entity can alias the pair.
+			//! \param entity Entity or exact pair.
+			void safe_ref_add(Entity entity) {
+				++fetch(entity).refCnt;
+				if (!entity.pair())
+					return;
+
+				++m_recs.entities[entity.id()].refCnt;
+				++m_recs.entities[entity.gen()].refCnt;
+			}
+
+			//! Drops a SafeEntity reference from \a entity, then from a pair's relation and target. Each one
+			//! whose last reference goes is deleted, as a deletion requested earlier was deferred until now.
+			//! Does nothing once world cleanup or destruction cleared the records.
+			//! \param entity Entity or exact pair.
+			void safe_ref_del(Entity entity) {
+				auto* pEc = try_fetch_record(entity);
+				if GAIA_UNLIKELY (pEc == nullptr)
+					return;
+
+				safe_ref_del(*pEc, entity);
+				if (!entity.pair())
+					return;
+
+				// The references keep both endpoint records, so their ids still name the same entities
+				const EntityId endpoints[] = {(EntityId)entity.id(), (EntityId)entity.gen()};
+				for (const auto id: endpoints) {
+					auto* pEndpoint = m_recs.entities.try_get(id);
+					GAIA_ASSERT(pEndpoint != nullptr);
+					if (pEndpoint != nullptr)
+						safe_ref_del(*pEndpoint, EntityContainer::handle(*pEndpoint));
+				}
+			}
+
+			//! Drops one SafeEntity reference from a record and deletes its entity when it was the last one.
+			//! \param ec Record of \a entity.
+			//! \param entity Entity or exact pair.
+			void safe_ref_del(EntityContainer& ec, Entity entity) {
+				GAIA_ASSERT(ec.refCnt > 0);
+				if (--ec.refCnt != 0)
+					return;
+
+				// Inside a component destructor or while iteration locks the world, deleting now would change
+				// structures in use. The next frame_cleanup() deletes the entity instead.
+				if (m_compDtorDepth != 0 || locked())
+					m_safeEntityDels.push_back(entity);
+				else
+					del(entity);
+			}
+
+			//! Deletes the entities whose last SafeEntity reference was released while their deletion had to wait.
+			//! One that gained a new reference since then is left to it.
+			void del_released_safe_entities() {
+				// Deleting them can release more references from destructors, which queue again
+				while (!m_safeEntityDels.empty()) {
+					auto dels = GAIA_MOV(m_safeEntityDels);
+					m_safeEntityDels = {};
+					for (const auto entity: dels) {
+						const auto* pEc = try_fetch_record(entity);
+						if (pEc != nullptr && pEc->refCnt == 0)
+							del(entity);
+					}
+				}
+			}
+#endif
+
+			//! Collects the exact pairs \a entity takes part in as a relation or target.
+			//! \tparam Container Entity container with push_back.
+			//! \param entity Entity being deleted.
+			//! \param[out] pairEntities Receives the pairs.
+			template <typename Container>
+			void collect_entity_pairs(Entity entity, Container& pairEntities) const {
+				if (const auto* pTargets = targets(entity)) {
+					for (auto targetKey: *pTargets)
+						pairEntities.push_back(Pair(entity, targetKey.entity()));
+				}
+				if (const auto* pRelations = relations(entity)) {
+					for (auto relationKey: *pRelations) {
+						const auto relation = relationKey.entity();
+						if (relation != entity)
+							pairEntities.push_back(Pair(relation, entity));
+					}
+				}
+			}
+
+			//! Applies the OnDeleteTarget rule of \a entity to every entity with a pair targeting it.
+			//! \param ec Entity container of the entity being deleted.
+			//! \param entity Entity being deleted.
+			void del_entity_target_rules(const EntityContainer& ec, Entity entity) {
+				const bool deleteTargets = (ec.flags & EntityContainerFlags::OnDeleteTarget_Delete) != 0 ||
+																	 has_nonfragmenting_relation_target_cond(entity, Pair(OnDeleteTarget, Delete));
+#if GAIA_OBSERVERS_ENABLED
+				cnt::darray<Entity> cascadeTargets;
+				if (deleteTargets)
+					collect_delete_cascade_sources(entity, Pair(OnDeleteTarget, Delete), cascadeTargets);
+				auto cascadeDelDiffCtx = ObserverRegistry::DiffDispatchCtx{};
+				if (!cascadeTargets.empty()) {
+					cascadeDelDiffCtx = m_observers.prepare_diff(
+							*this, ObserverEvent::OnDel, EntitySpan{cascadeTargets.data(), cascadeTargets.size()},
+							EntitySpan{cascadeTargets.data(), cascadeTargets.size()});
+				}
+#endif
+
+				if (deleteTargets) {
+					// Delete all entities referencing this one as a relationship pair's target
+					req_del_entities_with(Pair(All, entity), Pair(OnDeleteTarget, Delete));
+				} else {
+					// Remove from all entities referencing this one as a relationship pair's target
+					rem_from_entities(Pair(All, entity));
+				}
+
+#if GAIA_OBSERVERS_ENABLED
+				m_observers.finish_diff(*this, GAIA_MOV(cascadeDelDiffCtx));
+#endif
+			}
+
+			//! Unregisters \a entity as an observer or system.
+			//! \param entity Entity being deleted.
+			void del_entity_registrations([[maybe_unused]] Entity entity) {
+#if GAIA_OBSERVERS_ENABLED
+				observers().del(*this, entity);
+#endif
+#if GAIA_SYSTEMS_ENABLED
+				systems().del(entity);
+#endif
+			}
+
+			//! Applies the OnDelete rule of \a entity to every entity holding it as an id.
+			//! \param ec Entity container of the entity being deleted.
+			//! \param entity Entity being deleted.
+			void del_entity_id_rules(const EntityContainer& ec, Entity entity) {
+				if ((ec.flags & EntityContainerFlags::OnDelete_Delete) != 0) {
+					// Delete all references to the entity
+					req_del_entities_with(entity);
+				} else {
+					// Entities are only removed by default
+					rem_from_entities(entity);
+				}
 			}
 
 			//! Requests deletion without acquiring observer reentrancy state.
@@ -12759,9 +13169,15 @@ namespace gaia {
 			//! \param ec Entity container associated with \a entity.
 			//! \param entity Entity to request for deletion.
 			void req_del_inter(EntityContainer& ec, Entity entity) {
-				if (is_req_del(ec))
+				// req_del_archetype_rows deletes the rows of delete-requested archetypes
+				if (is_req_del_or_queued(ec))
 					return;
 
+#if GAIA_USE_SAFE_ENTITY
+				// Cascades request deletion directly. del_finalize_entities keeps the record while
+				// a SafeEntity still references it.
+				release_world_ref(ec);
+#endif
 				unlink_live_is_relations(entity);
 #if GAIA_OBSERVERS_ENABLED
 				del_nonfragmenting_relation_source_observed(entity);
@@ -12779,6 +13195,9 @@ namespace gaia {
 				del_sparse_components(entity);
 
 				ec.req_del();
+				// Every per-entity deletion request passes here, including cascades that bypass
+				// handle_del_entity, so WeakEntities reset at the request.
+				invalidate_weak_entities(ec);
 				m_reqEntitiesToDel.insert(EntityLookupKey(entity));
 			}
 
@@ -13018,6 +13437,7 @@ namespace gaia {
 			//! \param entity Entity whose referrers should be deleted.
 			void req_del_entities_with(Entity entity) {
 				GAIA_PROF_SCOPE(World::req_del_entities_with);
+				ArchetypeRowDelScope scope(*this);
 
 				GAIA_ASSERT(entity != Pair(All, All));
 
@@ -13028,7 +13448,7 @@ namespace gaia {
 					});
 
 					for (auto source: sourcesToDel)
-						req_del(fetch(source), source);
+						del_cascade_entity(source);
 				};
 
 				if (entity.pair()) {
@@ -13079,6 +13499,7 @@ namespace gaia {
 			//! \param visited Recursion guard.
 			void req_del_entities_with(Entity entity, Pair cond, cnt::set<EntityLookupKey>& visited) {
 				GAIA_PROF_SCOPE(World::req_del_entities_with);
+				ArchetypeRowDelScope scope(*this);
 
 				GAIA_ASSERT(entity != Pair(All, All));
 				if (!visited.insert(EntityLookupKey(entity)).second)
@@ -13101,7 +13522,7 @@ namespace gaia {
 					});
 
 					for (auto source: sourcesToDel)
-						req_del(fetch(source), source);
+						del_cascade_entity(source);
 				};
 
 				for (auto source: cascadeTargets) {
@@ -13179,6 +13600,20 @@ namespace gaia {
 				}
 			}
 
+			//! Returns whether any chunk of \a archetype holds an entity. A chunk emptied recently still exists.
+			//! Removal skips archetypes without rows: nothing moves out of them, and computing their destination
+			//! would create an archetype no chunk ever enters. It would never be collected, and would keep the
+			//! removed entity's record, and so its id, from being freed.
+			//! \param archetype Archetype to inspect.
+			//! \return True when the archetype has at least one row.
+			GAIA_NODISCARD static bool archetype_has_rows(const Archetype& archetype) {
+				for (const auto* pChunk: archetype.chunks()) {
+					if (pChunk->size() != 0)
+						return true;
+				}
+				return false;
+			}
+
 			//! Removes \a entity from anything referencing it.
 			//! \param entity Entity to remove from referring records.
 			void rem_from_entities(Entity entity) {
@@ -13246,7 +13681,7 @@ namespace gaia {
 				cnt::darray<Entity> diffTargets;
 				for (const auto& record: srcRecords) {
 					auto* pArchetype = record.pArchetype;
-					if (pArchetype->is_req_del())
+					if (pArchetype->is_req_del() || !archetype_has_rows(*pArchetype))
 						continue;
 
 					auto* pDstArchetype = calc_dst_archetype(pArchetype, entity);
@@ -13290,7 +13725,7 @@ namespace gaia {
 				// Update archetypes of all affected entities
 				for (const auto& record: srcRecords) {
 					auto* pArchetype = record.pArchetype;
-					if (pArchetype->is_req_del())
+					if (pArchetype->is_req_del() || !archetype_has_rows(*pArchetype))
 						continue;
 
 					if (entity.pair()) {
@@ -13336,6 +13771,22 @@ namespace gaia {
 #if GAIA_OBSERVERS_ENABLED
 				m_observers.finish_diff(*this, GAIA_MOV(delDiffCtx));
 #endif
+				expire_emptied_archetypes(srcRecords);
+			}
+
+			//! Gives each archetype a deleted entity's removal left without rows a lifespan of one update.
+			//! Its ids name the deleted entity, so keeping it longer would only keep that dead id. It goes one
+			//! update after its last empty chunk does, unless re-adding a pair moves an entity back into it first.
+			//! \param records Reverse-index records of the archetypes the entity was removed from.
+			void expire_emptied_archetypes(const ComponentIndexEntryArray& records) {
+				for (const auto& record: records) {
+					auto* pArchetype = record.pArchetype;
+					if (pArchetype->is_req_del() || archetype_has_rows(*pArchetype))
+						continue;
+
+					pArchetype->set_max_lifespan(1);
+					try_enqueue_archetype_for_deletion(*pArchetype);
+				}
 			}
 
 			//! Removes \a entity from anything referencing it.
@@ -13410,7 +13861,7 @@ namespace gaia {
 				cnt::darray<Entity> diffTargets;
 				for (const auto& record: srcRecords) {
 					auto* pArchetype = record.pArchetype;
-					if (pArchetype->is_req_del())
+					if (pArchetype->is_req_del() || !archetype_has_rows(*pArchetype))
 						continue;
 
 					if (!archetype_cond_match(*pArchetype, cond, entity))
@@ -13456,7 +13907,7 @@ namespace gaia {
 
 				for (const auto& record: srcRecords) {
 					auto* pArchetype = record.pArchetype;
-					if (pArchetype->is_req_del())
+					if (pArchetype->is_req_del() || !archetype_has_rows(*pArchetype))
 						continue;
 
 					// Evaluate the condition if a valid pair is given
@@ -13474,14 +13925,29 @@ namespace gaia {
 #if GAIA_OBSERVERS_ENABLED
 				m_observers.finish_diff(*this, GAIA_MOV(delDiffCtx));
 #endif
+				expire_emptied_archetypes(srcRecords);
+			}
+
+			//! Deletes \a entity for a cleanup rule the way deleting it on its own would, with its rules and its pairs,
+			//! but even while a SafeEntity references it. Entities already deleted or queued are skipped.
+			//! \param entity Entity to delete.
+			void del_cascade_entity(Entity entity) {
+				if (!valid(entity))
+					return;
+
+				cnt::darray_ext<Entity, 64> pairEntities;
+				collect_entity_pairs(entity, pairEntities);
+				handle_del_entity(fetch(entity), entity, EntitySpan{pairEntities.data(), pairEntities.size()}, true);
 			}
 
 			//! Deletes pair entities that are still valid.
+			//! Callers delete an endpoint of every pair for good, so each pair goes even while a SafeEntity
+			//! references it. Its record then stays reserved until the last reference is released.
 			//! \param pairEntities Pair entities to delete.
 			void del_pair_entities(EntitySpan pairEntities) {
 				for (auto pair: pairEntities) {
 					if (valid(pair))
-						del_inter(pair);
+						handle_del_entity(fetch(pair), pair, EntitySpan{}, true);
 				}
 			}
 
@@ -13498,8 +13964,13 @@ namespace gaia {
 			//! \param ec Entity container associated with \a entity.
 			//! \param entity Entity being deleted.
 			//! \param pairEntities Pair entities to delete after the entity passes deletion checks.
-			void handle_del_entity(EntityContainer& ec, Entity entity, EntitySpan pairEntities) {
+			//! \param cascade True when a cleanup rule deletes \a entity for good, including a pair whose relation or
+			//!                target is deleted. It is then deleted even while a SafeEntity references it, and its record
+			//!                stays reserved until the last reference is released.
+			void handle_del_entity(
+					EntityContainer& ec, Entity entity, EntitySpan pairEntities, [[maybe_unused]] bool cascade = false) {
 				GAIA_PROF_SCOPE(World::handle_del_entity);
+				ArchetypeRowDelScope scope(*this);
 
 				GAIA_ASSERT(!is_wildcard(entity));
 				if (entity_deletion_active(entity))
@@ -13531,63 +14002,27 @@ namespace gaia {
 
 #if GAIA_USE_SAFE_ENTITY
 					// Decrement the ref count at this point.
-					if ((ec.flags & EntityContainerFlags::RefDecreased) == 0) {
-						--ec.refCnt;
-						ec.flags |= EntityContainerFlags::RefDecreased;
-					}
+					release_world_ref(ec);
 
-					// Don't delete so long something still references us
-					if (ec.refCnt != 0)
+					// Don't delete so long something still references us. A pair cannot outlive its endpoints,
+					// so one losing an endpoint goes anyway, and its record stays reserved until released.
+					if (ec.refCnt != 0 && !cascade)
 						return;
 #endif
 
 					entity_deletion_enter(entity);
 
-					if (hasLiveTarget) {
-						const auto& ecTgt = fetch(tgt);
-						if ((ecTgt.flags & EntityContainerFlags::OnDeleteTarget_Delete) != 0 ||
-								has_nonfragmenting_relation_target_cond(tgt, Pair(OnDeleteTarget, Delete))) {
-#if GAIA_OBSERVERS_ENABLED
-							cnt::darray<Entity> cascadeTargets;
-							collect_delete_cascade_sources(tgt, Pair(OnDeleteTarget, Delete), cascadeTargets);
-							auto cascadeDelDiffCtx =
-									cascadeTargets.empty()
-											? ObserverRegistry::DiffDispatchCtx{}
-											: m_observers.prepare_diff(
-														*this, ObserverEvent::OnDel, EntitySpan{cascadeTargets.data(), cascadeTargets.size()},
-														EntitySpan{cascadeTargets.data(), cascadeTargets.size()});
-#endif
-							// Delete all entities referencing this one as a relationship pair's target
-							req_del_entities_with(Pair(All, tgt), Pair(OnDeleteTarget, Delete));
-#if GAIA_OBSERVERS_ENABLED
-							m_observers.finish_diff(*this, GAIA_MOV(cascadeDelDiffCtx));
-#endif
-						} else {
-							// Remove from all entities referencing this one as a relationship pair's target
-							rem_from_entities(Pair(All, tgt));
-						}
-					}
+					// The target's OnDeleteTarget rules are not applied here. They cover every (*, target) pair,
+					// such as ChildOf children, and belong to deleting the target, which applies them itself.
 
 					// This entity has been requested to be deleted already. Nothing more for us to do here
-					if (is_req_del(ec)) {
+					if (is_req_del_or_queued(ec)) {
 						entity_deletion_leave(entity);
 						return;
 					}
 
-#if GAIA_OBSERVERS_ENABLED
-					observers().del(*this, entity);
-#endif
-#if GAIA_SYSTEMS_ENABLED
-					systems().del(entity);
-#endif
-
-					if ((ec.flags & EntityContainerFlags::OnDelete_Delete) != 0) {
-						// Delete all references to the entity
-						req_del_entities_with(entity);
-					} else {
-						// Entities are only removed by default
-						rem_from_entities(entity);
-					}
+					del_entity_registrations(entity);
+					del_entity_id_rules(ec, entity);
 				} else {
 					if ((ec.flags & EntityContainerFlags::OnDelete_Error) != 0) {
 						GAIA_ASSERT2(false, "Trying to delete an entity that is forbidden from being deleted");
@@ -13608,65 +14043,26 @@ namespace gaia {
 
 #if GAIA_USE_SAFE_ENTITY
 					// Decrement the ref count at this point.
-					if ((ec.flags & EntityContainerFlags::RefDecreased) == 0) {
-						--ec.refCnt;
-						ec.flags |= EntityContainerFlags::RefDecreased;
-					}
+					release_world_ref(ec);
 
-					// Don't delete so long something still references us
-					if (ec.refCnt != 0)
+					// Don't delete so long something still references us, unless a cleanup rule deletes us
+					if (ec.refCnt != 0 && !cascade)
 						return;
 #endif
 
 					entity_deletion_enter(entity);
 
-					const bool deleteTargets = (ec.flags & EntityContainerFlags::OnDeleteTarget_Delete) != 0 ||
-																		 has_nonfragmenting_relation_target_cond(entity, Pair(OnDeleteTarget, Delete));
-					cnt::darray<Entity> cascadeTargets;
-					if (deleteTargets)
-						collect_delete_cascade_sources(entity, Pair(OnDeleteTarget, Delete), cascadeTargets);
-#if GAIA_OBSERVERS_ENABLED
-					auto cascadeDelDiffCtx = ObserverRegistry::DiffDispatchCtx{};
-					if (!cascadeTargets.empty()) {
-						cascadeDelDiffCtx = m_observers.prepare_diff(
-								*this, ObserverEvent::OnDel, EntitySpan{cascadeTargets.data(), cascadeTargets.size()},
-								EntitySpan{cascadeTargets.data(), cascadeTargets.size()});
-					}
-#endif
-
-					if (deleteTargets) {
-						// Delete all entities referencing this one as a relationship pair's target
-						req_del_entities_with(Pair(All, entity), Pair(OnDeleteTarget, Delete));
-					} else {
-						// Remove from all entities referencing this one as a relationship pair's target
-						rem_from_entities(Pair(All, entity));
-					}
-
-#if GAIA_OBSERVERS_ENABLED
-					m_observers.finish_diff(*this, GAIA_MOV(cascadeDelDiffCtx));
-#endif
+					del_entity_target_rules(ec, entity);
 
 					// This entity is has been requested to be deleted already. Nothing more for us to do here
-					if (is_req_del(ec)) {
+					if (is_req_del_or_queued(ec)) {
 						del_pair_entities(pairEntities);
 						entity_deletion_leave(entity);
 						return;
 					}
 
-#if GAIA_OBSERVERS_ENABLED
-					observers().del(*this, entity);
-#endif
-#if GAIA_SYSTEMS_ENABLED
-					systems().del(entity);
-#endif
-
-					if ((ec.flags & EntityContainerFlags::OnDelete_Delete) != 0) {
-						// Delete all references to the entity
-						req_del_entities_with(entity);
-					} else {
-						// Entities are only removed by default
-						rem_from_entities(entity);
-					}
+					del_entity_registrations(entity);
+					del_entity_id_rules(ec, entity);
 				}
 
 				del_pair_entities(pairEntities);
@@ -13674,8 +14070,15 @@ namespace gaia {
 				// Mark the entity with the "delete requested" flag
 				req_del_inter(ec, entity);
 
+				entity_deletion_leave(entity);
+			}
+
+			//! Resets every WeakEntity that tracks the record's entity to EntityBad and releases the
+			//! trackers. Must run before the record is freed or cleared; afterwards a WeakEntity could
+			//! still name the dead entity, or a later entity that reuses its id and generation.
+			//! \param ec Record whose WeakEntity trackers are released.
+			static void invalidate_weak_entities([[maybe_unused]] EntityContainer& ec) {
 #if GAIA_USE_WEAK_ENTITY
-				// Invalidate WeakEntities
 				while (ec.pWeakTracker != nullptr) {
 					auto* pTracker = ec.pWeakTracker;
 					ec.pWeakTracker = pTracker->next;
@@ -13690,7 +14093,6 @@ namespace gaia {
 					delete pTracker;
 				}
 #endif
-				entity_deletion_leave(entity);
 			}
 
 			//! Removes a graph connection with the surrounding archetypes.
@@ -13858,13 +14260,20 @@ namespace gaia {
 				if (entity.pair()) {
 					// The pair entity identifies the store for sparse relationship payloads.
 					del_sparse_component_store(entity);
+					// A WeakEntity created after the deletion request must not outlive the record.
+					if (auto* pEc = m_recs.pair_record_find(entity))
+						invalidate_weak_entities(*pEc);
 					Entity rel;
 					Entity tgt;
 					if (del_pair_record(entity, pArchetype, rel, tgt))
 						del_pair_lookup(rel, tgt);
 				} else {
+					auto& rec = m_recs.entities[entity.id()];
+					// A WeakEntity created after the deletion request must not outlive the record.
+					invalidate_weak_entities(rec);
+
 					// Update the container record
-					auto ec = m_recs.entities[entity.id()];
+					auto ec = rec;
 					m_recs.entities.free(entity);
 
 					// If the deleted entity is itself a non-fragmenting exclusive relation, drop its store.
@@ -13872,9 +14281,12 @@ namespace gaia {
 					// If the deleted entity is itself a sparse-storage component, drop its store.
 					del_sparse_component_store(entity);
 
-					// If this is a singleton entity its archetype needs to be deleted
-					if ((ec.flags & EntityContainerFlags::IsSingleton) != 0)
+					// If this is a singleton entity its archetype needs to be deleted,
+					// unless the archetype went first
+					if ((ec.flags & EntityContainerFlags::IsSingleton) != 0 && ec.pArchetype != nullptr) {
+						ArchetypeRowDelScope scope(*this);
 						req_del(*ec.pArchetype);
+					}
 
 					ec.pArchetype = nullptr;
 					ec.pChunk = nullptr;
@@ -14097,7 +14509,7 @@ namespace gaia {
 						continue;
 					}
 					if (!valid(entity)) {
-						GAIA_ASSERT(is_req_del(*pEc));
+						GAIA_ASSERT(is_req_del_or_queued(*pEc));
 						continue;
 					}
 					GAIA_ASSERT(pEc->pChunk == pChunk);
@@ -14110,7 +14522,7 @@ namespace gaia {
 						continue;
 					const Entity entity(ec.idx, ec.data.gen, ec.data.ent != 0, false);
 					if (!valid(entity)) {
-						GAIA_ASSERT(is_req_del(ec));
+						GAIA_ASSERT(is_req_del_or_queued(ec));
 						continue;
 					}
 					GAIA_ASSERT(ec.row < entities.size());
@@ -14125,7 +14537,7 @@ namespace gaia {
 						continue;
 					const auto entity = pair.first.entity();
 					if (!valid(entity)) {
-						GAIA_ASSERT(is_req_del(ec));
+						GAIA_ASSERT(is_req_del_or_queued(ec));
 						continue;
 					}
 					GAIA_ASSERT(ec.row < entities.size());
@@ -14173,7 +14585,9 @@ namespace gaia {
 				if GAIA_UNLIKELY (entity.pair())
 					return;
 
-				GAIA_ASSERT(valid_entity(entity));
+				// A delete-requested base is not valid() but keeps its record and archetype until finalization.
+				// Bulk deletion unlinks an instance's Is edge after marking its prefab's archetype.
+				GAIA_ASSERT(try_entity_record(entity) != nullptr);
 
 				if constexpr (!CheckIn) {
 					func(entity);
@@ -14315,6 +14729,9 @@ namespace gaia {
 						return false;
 
 					m_reqEntitiesToDel.erase(EntityLookupKey(entity));
+					// Pair ids carry no generation, so the revived pair is a new incarnation. Reset the
+					// WeakEntities created since the deletion request before the reset drops their trackers.
+					invalidate_weak_entities(*pRecord);
 					init_record(*pRecord);
 					return true;
 				}
@@ -15005,6 +15422,7 @@ namespace gaia {
 			// Remove all archetypes with no chunks. We don't want any leftovers after
 			// archetype movements.
 			{
+				ArchetypeRowDelScope scope(*this);
 				for (uint32_t i = 1; i < m_archetypes.size(); ++i) {
 					auto* pArchetype = m_archetypes[i];
 					if (!pArchetype->chunks().empty())

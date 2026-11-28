@@ -19,6 +19,10 @@ set(GAIA_TEST_SOURCES
 	src/test_parent.cpp
 	src/test_storage.cpp
 )
+if(WIN32)
+	# Checks Gaia's own Win32 declarations against the Windows SDK.
+	list(APPEND GAIA_TEST_SOURCES src/test_win32.cpp)
+endif()
 
 function(gaia_configure_test_target target_name)
 	add_executable(${target_name} ${GAIA_TEST_SOURCES})
@@ -85,6 +89,21 @@ if(TARGET single_header)
 	add_dependencies(${PROJ_NAME_NO_SYSTEMS_SINGLE_HEADER} single_header)
 endif()
 
+set(PROJ_NAME_NO_HOOKS "gaia_test_no_hooks")
+add_executable(${PROJ_NAME_NO_HOOKS} src/test_no_hooks.cpp)
+target_link_libraries(${PROJ_NAME_NO_HOOKS} PRIVATE Threads::Threads)
+target_include_directories(${PROJ_NAME_NO_HOOKS} PRIVATE ${PROJECT_SOURCE_DIR}/include)
+target_compile_definitions(${PROJ_NAME_NO_HOOKS} PRIVATE GAIA_ENABLE_HOOKS=0)
+
+set(PROJ_NAME_NO_HOOKS_SINGLE_HEADER "gaia_test_no_hooks_single_header")
+add_executable(${PROJ_NAME_NO_HOOKS_SINGLE_HEADER} src/test_no_hooks.cpp)
+target_link_libraries(${PROJ_NAME_NO_HOOKS_SINGLE_HEADER} PRIVATE Threads::Threads)
+target_include_directories(${PROJ_NAME_NO_HOOKS_SINGLE_HEADER} PRIVATE ${PROJECT_SOURCE_DIR}/single_include)
+target_compile_definitions(${PROJ_NAME_NO_HOOKS_SINGLE_HEADER} PRIVATE GAIA_ENABLE_HOOKS=0)
+if(TARGET single_header)
+	add_dependencies(${PROJ_NAME_NO_HOOKS_SINGLE_HEADER} single_header)
+endif()
+
 set(PROJ_NAME_NO_JSON "gaia_test_no_json")
 add_executable(${PROJ_NAME_NO_JSON} src/test_no_json.cpp)
 target_link_libraries(${PROJ_NAME_NO_JSON} PRIVATE Threads::Threads)
@@ -101,6 +120,21 @@ if(TARGET single_header)
 	add_dependencies(${PROJ_NAME_NO_JSON_SINGLE_HEADER} single_header)
 endif()
 
+set(PROJ_NAME_FNV1A "gaia_test_fnv1a")
+add_executable(${PROJ_NAME_FNV1A} src/test_fnv1a.cpp)
+target_link_libraries(${PROJ_NAME_FNV1A} PRIVATE Threads::Threads)
+target_include_directories(${PROJ_NAME_FNV1A} PRIVATE ${PROJECT_SOURCE_DIR}/include)
+target_compile_definitions(${PROJ_NAME_FNV1A} PRIVATE GAIA_ECS_HASH=GAIA_ECS_HASH_FNV1A)
+
+set(PROJ_NAME_FNV1A_SINGLE_HEADER "gaia_test_fnv1a_single_header")
+add_executable(${PROJ_NAME_FNV1A_SINGLE_HEADER} src/test_fnv1a.cpp)
+target_link_libraries(${PROJ_NAME_FNV1A_SINGLE_HEADER} PRIVATE Threads::Threads)
+target_include_directories(${PROJ_NAME_FNV1A_SINGLE_HEADER} PRIVATE ${PROJECT_SOURCE_DIR}/single_include)
+target_compile_definitions(${PROJ_NAME_FNV1A_SINGLE_HEADER} PRIVATE GAIA_ECS_HASH=GAIA_ECS_HASH_FNV1A)
+if(TARGET single_header)
+	add_dependencies(${PROJ_NAME_FNV1A_SINGLE_HEADER} single_header)
+endif()
+
 add_test(NAME ${PROJ_NAME} COMMAND $<TARGET_FILE:${PROJ_NAME}>)
 add_test(
 	NAME ${PROJ_NAME_NO_AUTOREG}
@@ -110,8 +144,12 @@ add_test(
 	NAME ${PROJ_NAME_NO_OBSERVERS_SINGLE_HEADER} COMMAND $<TARGET_FILE:${PROJ_NAME_NO_OBSERVERS_SINGLE_HEADER}>)
 add_test(NAME ${PROJ_NAME_NO_SYSTEMS} COMMAND $<TARGET_FILE:${PROJ_NAME_NO_SYSTEMS}>)
 add_test(NAME ${PROJ_NAME_NO_SYSTEMS_SINGLE_HEADER} COMMAND $<TARGET_FILE:${PROJ_NAME_NO_SYSTEMS_SINGLE_HEADER}>)
+add_test(NAME ${PROJ_NAME_NO_HOOKS} COMMAND $<TARGET_FILE:${PROJ_NAME_NO_HOOKS}>)
+add_test(NAME ${PROJ_NAME_NO_HOOKS_SINGLE_HEADER} COMMAND $<TARGET_FILE:${PROJ_NAME_NO_HOOKS_SINGLE_HEADER}>)
 add_test(NAME ${PROJ_NAME_NO_JSON} COMMAND $<TARGET_FILE:${PROJ_NAME_NO_JSON}>)
 add_test(NAME ${PROJ_NAME_NO_JSON_SINGLE_HEADER} COMMAND $<TARGET_FILE:${PROJ_NAME_NO_JSON_SINGLE_HEADER}>)
+add_test(NAME ${PROJ_NAME_FNV1A} COMMAND $<TARGET_FILE:${PROJ_NAME_FNV1A}>)
+add_test(NAME ${PROJ_NAME_FNV1A_SINGLE_HEADER} COMMAND $<TARGET_FILE:${PROJ_NAME_FNV1A_SINGLE_HEADER}>)
 
 set(PROJ_NAME_ARENA_LOCK "gaia_test_arena_lock")
 add_executable(${PROJ_NAME_ARENA_LOCK} src/test_arena_lock.cpp)
