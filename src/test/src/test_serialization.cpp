@@ -4452,7 +4452,10 @@ TEST_CASE("Serialization - v6 snapshots retain both Component layouts") {
 				stream.seek(stream.tell() + nameLength);
 			}
 
-			REQUIRE(out.load(stream));
+			const bool loaded = out.load(stream);
+			CHECK(loaded);
+			if (!loaded)
+				continue;
 			CHECK(out.has(entity, tag));
 			const auto core = ecs::GAIA_ID(Component);
 			CHECK(out.get<ecs::Component>(core) == out.comp_cache().get(core).comp);
