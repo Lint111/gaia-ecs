@@ -4,8 +4,10 @@
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
+#include <mutex>
 
 #include "gaia/cnt/darray_ext.h"
+#include "gaia/mt/spinlock.h"
 
 // Controls how logs can grow in bytes before flush is triggered
 #ifndef GAIA_LOG_BUFFER_SIZE
@@ -147,46 +149,39 @@ namespace gaia {
 					m_buffer_pos = 0;
 					fflush(stdout);
 				}
-
-				LogBuffer() {
-					// Disable flushing on the new lines. We will control flushing fully.
-					// To avoid issues with Windows’ UCRT we set some reasonable non-zero value.
-					setvbuf(stdout, nullptr, _IOFBF, 4096);
-					setvbuf(stderr, nullptr, _IOFBF, 4096);
-				}
-				~LogBuffer() {
-					// Flush before the object disappears
-					flush();
-				}
-
-				LogBuffer(const LogBuffer&) = delete;
-				LogBuffer(LogBuffer&&) = delete;
-				LogBuffer& operator=(const LogBuffer&) = delete;
-				LogBuffer& operator=(LogBuffer&&) = delete;
 			};
 
-			inline LogBuffer* g_log() {
-				static LogBuffer* s_log = nullptr;
-				if (s_log == nullptr) {
-					s_log = new LogBuffer();
-					// Register automatic cleanup
-					static struct LogAtExit {
-						LogAtExit() = default;
-						~LogAtExit() {
-							if (s_log != nullptr) {
-								s_log->flush();
-								delete s_log;
-								s_log = nullptr;
-							}
-						}
+			//! Synchronizes access to the optional cache and remains usable during static teardown.
+			inline mt::SpinLock g_logCacheGate;
+			inline LogBuffer* g_logCache = nullptr;
+			inline bool g_logCacheClosed = false;
 
-						LogAtExit(const LogAtExit&) = delete;
-						LogAtExit(LogAtExit&&) = delete;
-						LogAtExit& operator=(const LogAtExit&) = delete;
-						LogAtExit& operator=(LogAtExit&&) = delete;
-					} s_logDeleter;
+			//! Flushes the cache at shutdown. The gate and state remain usable by later static destructors.
+			struct LogCacheExit {
+				~LogCacheExit() {
+					const std::lock_guard<mt::SpinLock> lock(g_logCacheGate);
+					g_logCacheClosed = true;
+					if (g_logCache != nullptr) {
+						g_logCache->flush();
+						delete g_logCache;
+						g_logCache = nullptr;
+					}
 				}
-				return s_log;
+			};
+			inline LogCacheExit g_logCacheExit;
+
+			//! Appends under the cache gate. Late shutdown uses direct output.
+			inline void log_cache_line(LogLevel level, uint32_t len, const char* msg) {
+				(void)&g_logCacheExit;
+				const std::lock_guard<mt::SpinLock> lock(g_logCacheGate);
+				if (!g_logCacheClosed && g_logCache == nullptr)
+					g_logCache = new LogBuffer;
+				if (g_logCache != nullptr)
+					g_logCache->log(level, len, msg);
+				else {
+					g_log_line_func(level, msg);
+					fflush(get_log_out(level));
+				}
 			}
 
 			//! Default implementation of log handler
@@ -219,12 +214,14 @@ namespace gaia {
 				// Log a message.
 				// We implement a buffering strategy. Warnings and errors flush immediately.
 				// Otherwise, we flush once the buffer is filled or on-demand manually.
-				g_log()->log(level, msg.size(), msg.data());
+				log_cache_line(level, msg.size(), msg.data());
 			}
 
 			//! Default implementation of log flushing
 			inline void log_flush_cached() {
-				g_log()->flush();
+				const std::lock_guard<mt::SpinLock> lock(g_logCacheGate);
+				if (g_logCache != nullptr)
+					g_logCache->flush();
 			}
 
 			// LCOV_EXCL_START

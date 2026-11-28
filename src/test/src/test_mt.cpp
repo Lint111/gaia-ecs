@@ -3414,3 +3414,26 @@ TEST_CASE("Multithreading - outside wait uses the generation of an automatically
 	tp.del(nextHandle);
 	CHECK(completedBeforeReplacement);
 }
+
+TEST_CASE("Logging - buffered writes and flushes from different threads preserve all lines") {
+	static std::atomic_uint32_t lines = 0;
+	lines.store(0);
+	const auto oldLine = util::detail::g_log_line_func;
+	util::log_flush();
+	util::set_log_line_func([](util::LogLevel, const char*) {
+		lines.fetch_add(1, std::memory_order_relaxed);
+	});
+	const auto log = [] {
+		GAIA_FOR(4096) {
+			GAIA_LOG_N("Buffered line %u", i);
+			if (i % 7 == 0)
+				util::log_flush();
+		}
+	};
+	std::thread writer(log);
+	log();
+	writer.join();
+	util::log_flush();
+	util::set_log_line_func(oldLine);
+	CHECK(lines.load() == 8192);
+}
