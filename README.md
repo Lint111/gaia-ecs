@@ -4676,6 +4676,8 @@ Background jobs are scheduled with `ThreadPool::sched_background`. They use a se
 
 A caller outside the pool can create, submit and wait for jobs. While waiting it can execute frame or background jobs from queues that have no spawned workers. An active wait retains its job's slot until it returns. A wait started after the slot was retired returns if the handle generation has changed.
 
+`ThreadPool::reset()` only resets live jobs created with `JobCreationFlags::ManualDelete`. Finish outstanding waits before reusing a manually managed job.
+
 ```cpp
 auto& tp = mt::ThreadPool::get();
 

@@ -604,17 +604,16 @@ namespace gaia {
 					wait(handle);
 				}
 
+				auto& mtx = GAIA_PROF_EXTRACT_MUTEX(m_jobAllocMtx);
+				const std::lock_guard lock(mtx);
+				GAIA_PROF_LOCK_MARK(m_jobAllocMtx);
 				for (auto handle: jobHandles) {
-					if (handle == (JobHandle)JobNull_t{})
+					if (handle == (JobHandle)JobNull_t{} || !m_jobManager.valid(handle))
 						continue;
 
 					auto& jobData = m_jobManager.data(handle);
-					const auto state = jobData.state.load() & JobState::STATE_BITS_MASK;
-					// Auto-deleted jobs are released and cannot be reused through reset_state().
-					if (state == JobState::Released)
-						continue;
-
-					m_jobManager.reset_state(jobData);
+					if ((jobData.flags & JobCreationFlags::ManualDelete) != 0)
+						m_jobManager.reset_state(jobData);
 				}
 			}
 

@@ -2708,6 +2708,24 @@ TEST_CASE("Multithreading - Stale handle does not address reused slot") {
 	tp.del(current);
 }
 
+TEST_CASE("Multithreading - Reset skips a recycled automatic handle") {
+	auto& tp = mt::ThreadPool::get();
+	tp.set_max_workers(0, 0);
+	const auto stale = tp.sched(mt::Job{});
+	tp.wait(stale);
+
+	mt::Job replacement;
+	replacement.flags = mt::JobCreationFlags::ManualDelete;
+	const auto current = tp.sched(GAIA_MOV(replacement));
+	tp.wait(current);
+	CHECK(stale.id() == current.id());
+	CHECK(stale.gen() != current.gen());
+
+	tp.reset(stale);
+	CHECK(tp.done(current));
+	tp.del(current);
+}
+
 TEST_CASE("Multithreading - Active wait keeps a completed job slot from being reused") {
 	auto& tp = mt::ThreadPool::get();
 	tp.set_max_workers(0, 0);
