@@ -8119,11 +8119,6 @@ namespace gaia {
 					}
 				};
 
-				static void arm_thread_exit() {
-					thread_local ExitGuard threadExit;
-					(void)&threadExit;
-				}
-
 				//! Arms the initialization thread even when it first allocates during static teardown.
 				struct ProcessExitGuard: ExitGuard {
 					ProcessExitGuard() {
@@ -8133,6 +8128,12 @@ namespace gaia {
 				inline static ProcessExitGuard s_processExit;
 
 			public:
+				//! Registers cleanup before a thread can first use an arena from another TLS destructor.
+				static void arm_thread_exit() {
+					thread_local ExitGuard threadExit;
+					(void)&threadExit;
+				}
+
 				static bool exited() {
 					return s_exited;
 				}
@@ -32986,6 +32987,7 @@ namespace gaia {
 			static void* thread_func(void* pCtx) {
 				auto& ctx = *(ThreadCtx*)pCtx;
 
+				mem::detail::ArenaThreadOwner::arm_thread_exit();
 				detail::tl_workerCtx = &ctx;
 
 				// Set the worker thread name.

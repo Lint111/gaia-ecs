@@ -2844,6 +2844,139 @@ TEST_CASE("Multithreading - Stale handle does not address reused slot") {
 	tp.del(current);
 }
 
+TEST_CASE("Multithreading - Reset skips a recycled automatic handle") {
+	auto& tp = mt::ThreadPool::get();
+	tp.set_max_workers(0, 0);
+	const auto stale = tp.sched(mt::Job{});
+	tp.wait(stale);
+
+	mt::Job replacement;
+	replacement.flags = mt::JobCreationFlags::ManualDelete;
+	const auto current = tp.sched(GAIA_MOV(replacement));
+	tp.wait(current);
+	CHECK(stale.id() == current.id());
+	CHECK(stale.gen() != current.gen());
+
+	tp.reset(stale);
+	CHECK(tp.done(current));
+	tp.del(current);
+}
+
+TEST_CASE("Multithreading - A main-thread wait wakes when its queue gains work") {
+	auto& tp = mt::ThreadPool::get();
+	tp.set_max_workers(2, 0);
+
+	mt::Event started;
+	mt::Event finishPrerequisite;
+	mt::Event prerequisiteReleased;
+	mt::Job prerequisite{[&] {
+		started.set();
+		finishPrerequisite.wait();
+		prerequisiteReleased.set();
+	}, mt::JobPriority::Low, mt::JobCreationFlags::ManualDelete};
+	const auto prerequisiteHandle = tp.add(GAIA_MOV(prerequisite));
+	mt::Job target{[] {}, mt::JobPriority::High, mt::JobCreationFlags::ManualDelete};
+	const auto targetHandle = tp.add(GAIA_MOV(target));
+	tp.dep(prerequisiteHandle, targetHandle);
+	tp.submit(targetHandle);
+	tp.submit(prerequisiteHandle);
+	started.wait();
+
+	std::mutex completionMutex;
+	std::condition_variable completion;
+	bool returned = false;
+	bool neededWake = false;
+	std::thread watchdog([&] {
+		prerequisiteReleased.wait();
+		std::unique_lock lock(completionMutex);
+		if (completion.wait_for(lock, std::chrono::seconds(3), [&] { return returned; }))
+			return;
+		lock.unlock();
+		neededWake = true;
+		(void)tp.sched(mt::Job{});
+	});
+
+	static mt::Event* finish = nullptr;
+	finish = &finishPrerequisite;
+	mt::ThreadPool::s_testBeforeWaitForWork = [] { finish->set(); };
+	tp.wait(targetHandle);
+	mt::ThreadPool::s_testBeforeWaitForWork = nullptr;
+	{
+		const std::lock_guard lock(completionMutex);
+		returned = true;
+	}
+	completion.notify_one();
+	watchdog.join();
+
+	CHECK_FALSE(neededWake);
+	tp.wait(prerequisiteHandle);
+	tp.del(targetHandle);
+	tp.del(prerequisiteHandle);
+	tp.set_max_workers(0, 0);
+}
+
+TEST_CASE("Multithreading - Active wait keeps a completed job slot from being reused") {
+	auto& tp = mt::ThreadPool::get();
+	tp.set_max_workers(0, 0);
+	tp.set_background_workers(1);
+
+	mt::Event finishTarget;
+	mt::Event helperStarted;
+	mt::Event finishHelper;
+	mt::Job barrier{[] {}};
+	barrier.flags = (mt::JobCreationFlags)(mt::JobCreationFlags::ManualDelete | mt::JobCreationFlags::Background);
+	const auto barrierHandle = tp.add(GAIA_MOV(barrier));
+	const auto target = tp.sched_background({[&] { finishTarget.wait(); }});
+	(void)tp.sched({[&] {
+		helperStarted.set();
+		finishHelper.wait();
+	}});
+
+	std::thread waiter([&] { tp.wait(target); });
+	helperStarted.wait();
+	finishTarget.set();
+	tp.submit(barrierHandle);
+	tp.wait(barrierHandle);
+
+	//! The background worker has released the target. The external waiter is still running the helper.
+	const auto duringWait = tp.add(mt::Job{});
+	CHECK(duringWait.id() != target.id());
+	tp.del(duringWait);
+	finishHelper.set();
+	waiter.join();
+
+	const auto afterWait = tp.add(mt::Job{});
+	CHECK(afterWait.id() == target.id());
+	CHECK(afterWait.gen() != target.gen());
+	tp.del(afterWait);
+	tp.del(barrierHandle);
+	tp.set_background_workers(0);
+}
+
+TEST_CASE("Allocation arenas retire after first use from a worker TLS destructor") {
+	struct LateWorkerEntity {};
+	struct LateWorkerAllocation {
+		~LateWorkerAllocation() {
+			auto& allocator = mem::PagedAllocator<LateWorkerEntity, 64>::get();
+			allocator.free(allocator.alloc(0));
+		}
+	};
+
+	auto& tp = mt::ThreadPool::get();
+	tp.set_max_workers(0, 0);
+	tp.set_background_workers(1);
+	const auto job = tp.sched_background({[] {
+		thread_local LateWorkerAllocation late;
+		(void)&late;
+	}});
+	tp.wait(job);
+	const auto before = mem::detail::ArenaTestHooks::live();
+	tp.set_background_workers(0);
+	const auto after = mem::detail::ArenaTestHooks::live();
+	CHECK(after.arenas == before.arenas);
+	CHECK(after.bytes == before.bytes);
+}
+
 TEST_CASE("Multithreading - Delete clear job") {
 	auto& tp = mt::ThreadPool::get();
 	tp.set_max_workers(0, 0);
