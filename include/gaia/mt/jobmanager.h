@@ -48,23 +48,6 @@ namespace gaia {
 			inline void signal_edge(JobContainer& jobData);
 		}
 
-		//! Outgoing dependency edges for a job.
-		//! Stores either a single dependent job handle or a heap-allocated array of handles.
-		struct JobEdges {
-			//! Dependency or an array of dependencies.
-			//! depCnt decides which one is used.
-			union {
-				JobHandle dep;
-				JobHandle* pDeps;
-			};
-			//! Number of dependencies
-			uint32_t depCnt = 0;
-
-			JobEdges() {
-				dep = {};
-			}
-		};
-
 		//! Internal storage for a scheduled job and its dependency metadata.
 		struct JobContainer: cnt::ilist_item {
 			//! Current state of the job
@@ -78,12 +61,19 @@ namespace gaia {
 			//!   Executing  | worker_idx of the worker executing the job
 			//!   Done       | 0, wait() stops when job reaches this state
 			std::atomic_uint32_t state;
+			//! Active waiters retaining the state object's lifetime. Protected by the job allocation lock.
+			uint32_t waiterCnt = 0;
+			//! Outgoing dependency, or a heap-allocated array when depCnt exceeds one.
+			union {
+				JobHandle dep{};
+				JobHandle* pDeps;
+			} edges;
+			//! Number of outgoing dependencies.
+			uint32_t depCnt = 0;
 			//! Job priority
 			JobPriority prio;
 			//! Job flags
 			JobCreationFlags flags;
-			//! Dependency graph
-			JobEdges edges;
 			//! Function to execute when running the job. See Job::func for when it is destroyed.
 			JobFunc func;
 
@@ -102,7 +92,8 @@ namespace gaia {
 				// if (edges.depCnt > 0)
 				// 	detail::signal_edge(*this);
 				edges = other.edges;
-				other.edges.depCnt = 0;
+				depCnt = other.depCnt;
+				other.depCnt = 0;
 			}
 			JobContainer& operator=(JobContainer&& other) {
 				GAIA_ASSERT(core::addressof(other) != this);
@@ -115,7 +106,8 @@ namespace gaia {
 				// if (edges.depCnt > 0)
 				// 	detail::signal_edge(*this);
 				edges = other.edges;
-				other.edges.depCnt = 0;
+				depCnt = other.depCnt;
+				other.depCnt = 0;
 
 				return *this;
 			}
@@ -248,7 +240,7 @@ namespace gaia {
 			//! \param jobHandle Handle to validate.
 			//! \return True when the slot is live and its generation matches.
 			GAIA_NODISCARD bool valid(JobHandle jobHandle) const {
-				return m_jobData.has(jobHandle);
+				return m_jobData.has(jobHandle) && data(jobHandle).data.gen == jobHandle.gen();
 			}
 
 			//! Returns mutable internal storage for \a jobHandle.
@@ -275,6 +267,7 @@ namespace gaia {
 				GAIA_ASSERT(j.state == 0 || j.state == JobState::Released);
 
 				j.edges = {};
+				j.depCnt = 0;
 				j.prio = ctx.priority;
 				j.state.store(0);
 				j.func = GAIA_MOV(job.func);
@@ -306,8 +299,16 @@ namespace gaia {
 				free_edges(jobData);
 				jobData.state.store(JobState::Released, std::memory_order_release);
 				jobData.data.gen = (jobHandle.gen() + 1) & JobHandle::GenMask;
-				m_jobData.free_keep_live(jobHandle);
+				if (jobData.waiterCnt == 0)
+					recycle_job(jobHandle);
 				return func;
+			}
+
+			//! Makes a released slot available again after all its waiters have returned.
+			//! \param jobHandle Handle used before the job was released.
+			//! \warning Caller must hold the job allocation lock.
+			void recycle_job(JobHandle jobHandle) {
+				m_jobData.free_keep_live(jobHandle);
 			}
 
 			//! Releases a shared callback record.
@@ -356,12 +357,9 @@ namespace gaia {
 			//! \param jobData Job whose dependency edge storage should be released.
 			static void free_edges(JobContainer& jobData) {
 				// We only allocate an array for 2 and more dependencies
-				if (jobData.edges.depCnt <= 1) {
-					jobData.edges = {};
-					return;
-				}
-
-				mem::AllocHelper::free(jobData.edges.pDeps);
+				if (jobData.depCnt > 1)
+					mem::AllocHelper::free(jobData.edges.pDeps);
+				jobData.depCnt = 0;
 				jobData.edges = {};
 			}
 
@@ -569,12 +567,12 @@ namespace gaia {
 				GAIA_ASSERT(jobSecond != (JobHandle)JobNull_t{});
 
 				auto& firstData = data(jobFirst);
-				const auto depCnt0 = firstData.edges.depCnt;
-				const auto depCnt1 = ++firstData.edges.depCnt;
+				const auto depCnt0 = firstData.depCnt;
+				const auto depCnt1 = ++firstData.depCnt;
 
 #if GAIA_LOG_JOB_STATES
 				GAIA_LOG_N(
-						"DEP %u.%u, %u -> %u.%u", jobFirst.id(), jobFirst.gen(), firstData.edges.depCnt, jobSecond.id(),
+						"DEP %u.%u, %u -> %u.%u", jobFirst.id(), jobFirst.gen(), firstData.depCnt, jobSecond.id(),
 						jobSecond.gen());
 #endif
 
@@ -611,14 +609,14 @@ namespace gaia {
 				GAIA_ASSERT(jobSecond != (JobHandle)JobNull_t{});
 
 				const auto& firstData = data(jobFirst);
-				const auto depCnt = firstData.edges.depCnt;
+				const auto depCnt = firstData.depCnt;
 
 				if (depCnt <= 1) {
 					GAIA_ASSERT(firstData.edges.dep == jobSecond);
 				} else {
 					GAIA_ASSERT(firstData.edges.pDeps != nullptr);
 					bool found = false;
-					GAIA_FOR(firstData.edges.depCnt) {
+					GAIA_FOR(firstData.depCnt) {
 						if (firstData.edges.pDeps[i] == jobSecond) {
 							found = true;
 							break;

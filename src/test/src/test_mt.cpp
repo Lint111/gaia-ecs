@@ -2708,6 +2708,44 @@ TEST_CASE("Multithreading - Stale handle does not address reused slot") {
 	tp.del(current);
 }
 
+TEST_CASE("Multithreading - Active wait keeps a completed job slot from being reused") {
+	auto& tp = mt::ThreadPool::get();
+	tp.set_max_workers(0, 0);
+	tp.set_background_workers(1);
+
+	mt::Event finishTarget;
+	mt::Event helperStarted;
+	mt::Event finishHelper;
+	mt::Job barrier{[] {}};
+	barrier.flags = (mt::JobCreationFlags)(mt::JobCreationFlags::ManualDelete | mt::JobCreationFlags::Background);
+	const auto barrierHandle = tp.add(GAIA_MOV(barrier));
+	const auto target = tp.sched_background({[&] { finishTarget.wait(); }});
+	(void)tp.sched({[&] {
+		helperStarted.set();
+		finishHelper.wait();
+	}});
+
+	std::thread waiter([&] { tp.wait(target); });
+	helperStarted.wait();
+	finishTarget.set();
+	tp.submit(barrierHandle);
+	tp.wait(barrierHandle);
+
+	//! The background worker has released the target. The external waiter is still running the helper.
+	const auto duringWait = tp.add(mt::Job{});
+	CHECK(duringWait.id() != target.id());
+	tp.del(duringWait);
+	finishHelper.set();
+	waiter.join();
+
+	const auto afterWait = tp.add(mt::Job{});
+	CHECK(afterWait.id() == target.id());
+	CHECK(afterWait.gen() != target.gen());
+	tp.del(afterWait);
+	tp.del(barrierHandle);
+	tp.set_background_workers(0);
+}
+
 TEST_CASE("Multithreading - Delete clear job") {
 	auto& tp = mt::ThreadPool::get();
 	tp.set_max_workers(0, 0);

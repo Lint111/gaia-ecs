@@ -29194,23 +29194,6 @@ namespace gaia {
 			inline void signal_edge(JobContainer& jobData);
 		}
 
-		//! Outgoing dependency edges for a job.
-		//! Stores either a single dependent job handle or a heap-allocated array of handles.
-		struct JobEdges {
-			//! Dependency or an array of dependencies.
-			//! depCnt decides which one is used.
-			union {
-				JobHandle dep;
-				JobHandle* pDeps;
-			};
-			//! Number of dependencies
-			uint32_t depCnt = 0;
-
-			JobEdges() {
-				dep = {};
-			}
-		};
-
 		//! Internal storage for a scheduled job and its dependency metadata.
 		struct JobContainer: cnt::ilist_item {
 			//! Current state of the job
@@ -29224,12 +29207,19 @@ namespace gaia {
 			//!   Executing  | worker_idx of the worker executing the job
 			//!   Done       | 0, wait() stops when job reaches this state
 			std::atomic_uint32_t state;
+			//! Active waiters retaining the state object's lifetime. Protected by the job allocation lock.
+			uint32_t waiterCnt = 0;
+			//! Outgoing dependency, or a heap-allocated array when depCnt exceeds one.
+			union {
+				JobHandle dep{};
+				JobHandle* pDeps;
+			} edges;
+			//! Number of outgoing dependencies.
+			uint32_t depCnt = 0;
 			//! Job priority
 			JobPriority prio;
 			//! Job flags
 			JobCreationFlags flags;
-			//! Dependency graph
-			JobEdges edges;
 			//! Function to execute when running the job. See Job::func for when it is destroyed.
 			JobFunc func;
 
@@ -29248,7 +29238,8 @@ namespace gaia {
 				// if (edges.depCnt > 0)
 				// 	detail::signal_edge(*this);
 				edges = other.edges;
-				other.edges.depCnt = 0;
+				depCnt = other.depCnt;
+				other.depCnt = 0;
 			}
 			JobContainer& operator=(JobContainer&& other) {
 				GAIA_ASSERT(core::addressof(other) != this);
@@ -29261,7 +29252,8 @@ namespace gaia {
 				// if (edges.depCnt > 0)
 				// 	detail::signal_edge(*this);
 				edges = other.edges;
-				other.edges.depCnt = 0;
+				depCnt = other.depCnt;
+				other.depCnt = 0;
 
 				return *this;
 			}
@@ -29394,7 +29386,7 @@ namespace gaia {
 			//! \param jobHandle Handle to validate.
 			//! \return True when the slot is live and its generation matches.
 			GAIA_NODISCARD bool valid(JobHandle jobHandle) const {
-				return m_jobData.has(jobHandle);
+				return m_jobData.has(jobHandle) && data(jobHandle).data.gen == jobHandle.gen();
 			}
 
 			//! Returns mutable internal storage for \a jobHandle.
@@ -29421,6 +29413,7 @@ namespace gaia {
 				GAIA_ASSERT(j.state == 0 || j.state == JobState::Released);
 
 				j.edges = {};
+				j.depCnt = 0;
 				j.prio = ctx.priority;
 				j.state.store(0);
 				j.func = GAIA_MOV(job.func);
@@ -29452,8 +29445,16 @@ namespace gaia {
 				free_edges(jobData);
 				jobData.state.store(JobState::Released, std::memory_order_release);
 				jobData.data.gen = (jobHandle.gen() + 1) & JobHandle::GenMask;
-				m_jobData.free_keep_live(jobHandle);
+				if (jobData.waiterCnt == 0)
+					recycle_job(jobHandle);
 				return func;
+			}
+
+			//! Makes a released slot available again after all its waiters have returned.
+			//! \param jobHandle Handle used before the job was released.
+			//! \warning Caller must hold the job allocation lock.
+			void recycle_job(JobHandle jobHandle) {
+				m_jobData.free_keep_live(jobHandle);
 			}
 
 			//! Releases a shared callback record.
@@ -29502,12 +29503,9 @@ namespace gaia {
 			//! \param jobData Job whose dependency edge storage should be released.
 			static void free_edges(JobContainer& jobData) {
 				// We only allocate an array for 2 and more dependencies
-				if (jobData.edges.depCnt <= 1) {
-					jobData.edges = {};
-					return;
-				}
-
-				mem::AllocHelper::free(jobData.edges.pDeps);
+				if (jobData.depCnt > 1)
+					mem::AllocHelper::free(jobData.edges.pDeps);
+				jobData.depCnt = 0;
 				jobData.edges = {};
 			}
 
@@ -29715,13 +29713,12 @@ namespace gaia {
 				GAIA_ASSERT(jobSecond != (JobHandle)JobNull_t{});
 
 				auto& firstData = data(jobFirst);
-				const auto depCnt0 = firstData.edges.depCnt;
-				const auto depCnt1 = ++firstData.edges.depCnt;
+				const auto depCnt0 = firstData.depCnt;
+				const auto depCnt1 = ++firstData.depCnt;
 
 #if GAIA_LOG_JOB_STATES
 				GAIA_LOG_N(
-						"DEP %u.%u, %u -> %u.%u", jobFirst.id(), jobFirst.gen(), firstData.edges.depCnt, jobSecond.id(),
-						jobSecond.gen());
+						"DEP %u.%u, %u -> %u.%u", jobFirst.id(), jobFirst.gen(), firstData.depCnt, jobSecond.id(), jobSecond.gen());
 #endif
 
 				if (depCnt1 <= 1) {
@@ -29757,14 +29754,14 @@ namespace gaia {
 				GAIA_ASSERT(jobSecond != (JobHandle)JobNull_t{});
 
 				const auto& firstData = data(jobFirst);
-				const auto depCnt = firstData.edges.depCnt;
+				const auto depCnt = firstData.depCnt;
 
 				if (depCnt <= 1) {
 					GAIA_ASSERT(firstData.edges.dep == jobSecond);
 				} else {
 					GAIA_ASSERT(firstData.edges.pDeps != nullptr);
 					bool found = false;
-					GAIA_FOR(firstData.edges.depCnt) {
+					GAIA_FOR(firstData.depCnt) {
 						if (firstData.edges.pDeps[i] == jobSecond) {
 							found = true;
 							break;
@@ -30758,19 +30755,24 @@ namespace gaia {
 				if (jobHandle == (JobHandle)JobNull_t{})
 					return;
 
+				auto* data = pin_wait(jobHandle);
+				if (data == nullptr)
+					return;
+				const WaitPin pin{*this, jobHandle, *data};
+
 				auto* ctx = detail::tl_workerCtx;
 				if (ctx == nullptr) {
-					wait_external(jobHandle);
+					wait_external(*data);
 					return;
 				}
-				bool waitBackground = false;
-				auto state = wait_state(jobHandle, &waitBackground);
+				const bool waitBackground = is_background(*data);
+				auto state = data->state.load();
 
 				// Waiting for a job that has not been initialized is nonsense.
 				GAIA_ASSERT(state != 0);
 
 				// Wait until done
-				for (; (state & JobState::STATE_BITS_MASK) < JobState::Done; state = wait_state(jobHandle)) {
+				for (; (state & JobState::STATE_BITS_MASK) < JobState::Done; state = data->state.load()) {
 					// The job we are waiting for is not finished yet, try running some other job in the meantime
 					JobHandle otherJobHandle;
 					const bool canHelpBackground = waitBackground && m_backgroundWorkersCnt == 0;
@@ -30786,7 +30788,7 @@ namespace gaia {
 					if ((state & JobState::STATE_BITS_MASK) == JobState::Executing) {
 						const auto workerId = (state & JobState::DEP_BITS_MASK);
 						if (workerId == ExternalWorker) {
-							wait_external(jobHandle);
+							wait_external(*data);
 							return;
 						}
 						auto* jobDoneEvent = &m_workersCtx[workerId].event;
@@ -30799,7 +30801,7 @@ namespace gaia {
 					// Let's wait for any job to start executing.
 					const auto workerBit = 1U << ctx->workerIdx;
 					const auto oldBlockedMask = m_blockedInWorkUntil.fetch_or(workerBit);
-					const auto newState = wait_state(jobHandle);
+					const auto newState = data->state.load();
 					if (newState == state) // still not JobState::Done?
 						Futex::wait(&m_blockedInWorkUntil, oldBlockedMask | workerBit, detail::WaitMaskAny);
 					m_blockedInWorkUntil.fetch_and(~workerBit);
@@ -31230,20 +31232,42 @@ namespace gaia {
 				return main_thread() || detail::tl_workerCtx == nullptr;
 			}
 
-			//! Samples state while allocation and recycling are excluded. A retired handle has already finished.
+			//! Retains the state object for the wait. A completed or retired handle needs no pin.
 			//! \param handle Job handle, including its generation.
-			//! \param pBackground Optional result describing the job's queue.
-			GAIA_NODISCARD uint32_t wait_state(JobHandle handle, bool* pBackground = nullptr) {
+			GAIA_NODISCARD JobContainer* pin_wait(JobHandle handle) {
 				auto& mtx = GAIA_PROF_EXTRACT_MUTEX(m_jobAllocMtx);
 				const std::lock_guard lock(mtx);
 				GAIA_PROF_LOCK_MARK(m_jobAllocMtx);
 				if (!m_jobManager.valid(handle))
-					return JobState::Released;
-				const auto& data = m_jobManager.data(handle);
-				if (pBackground != nullptr)
-					*pBackground = is_background(data);
-				return data.state.load();
+					return nullptr;
+				auto& data = m_jobManager.data(handle);
+				if ((data.state.load(std::memory_order_acquire) & JobState::STATE_BITS_MASK) >= JobState::Done)
+					return nullptr;
+				++data.waiterCnt;
+				return &data;
 			}
+
+			//! Drops a wait's reference and returns a released slot to the pool when it has no more waiters.
+			//! \param handle Handle used to begin the wait.
+			//! \param data Pinned job slot.
+			void unpin_wait(JobHandle handle, JobContainer& data) {
+				auto& mtx = GAIA_PROF_EXTRACT_MUTEX(m_jobAllocMtx);
+				const std::lock_guard lock(mtx);
+				GAIA_PROF_LOCK_MARK(m_jobAllocMtx);
+				if (--data.waiterCnt == 0 && data.state.load(std::memory_order_relaxed) == JobState::Released)
+					m_jobManager.recycle_job(handle);
+			}
+
+			//! Releases a pinned job slot when wait exits.
+			struct WaitPin {
+				ThreadPool& pool;
+				JobHandle handle;
+				JobContainer& data;
+
+				~WaitPin() {
+					pool.unpin_wait(handle, data);
+				}
+			};
 
 			//! Pops only global work that has no dedicated consumer.
 			GAIA_NODISCARD bool try_fetch_unstaffed_job(JobHandle& handle) {
@@ -31256,12 +31280,12 @@ namespace gaia {
 
 			//! Waits without a worker event. Read the epoch before checking both completion and available work.
 			//! Publication and the waiter-count check are ordered against registration and the condition recheck.
-			//! \param handle Job handle, including its generation.
-			void wait_external(JobHandle handle) {
+			//! \param data Job slot retained for the duration of the wait.
+			void wait_external(const JobContainer& data) {
 				m_externalWaiters.fetch_add(1);
 				while (true) {
 					const auto epoch = m_externalWaitEpoch.load();
-					if ((wait_state(handle) & JobState::STATE_BITS_MASK) >= JobState::Done)
+					if ((data.state.load() & JobState::STATE_BITS_MASK) >= JobState::Done)
 						break;
 					JobHandle other;
 					if (try_fetch_unstaffed_job(other)) {
@@ -31535,9 +31559,9 @@ namespace gaia {
 
 			//! Copies the outgoing dependency edges of \a jobData into \a pEdges.
 			//! \param jobData Job whose edges to copy.
-			//! \param pEdges Output array with room for jobData.edges.depCnt handles.
+			//! \param pEdges Output array with room for jobData.depCnt handles.
 			static void copy_edges(const JobContainer& jobData, JobHandle* pEdges) {
-				const auto cnt = jobData.edges.depCnt;
+				const auto cnt = jobData.depCnt;
 				if (cnt == 1) {
 					pEdges[0] = jobData.edges.dep;
 					return;
@@ -31685,13 +31709,13 @@ namespace gaia {
 				if (!manualDelete)
 					jobData.func.finish();
 
-				if (jobData.edges.depCnt == 0) {
+				if (jobData.depCnt == 0) {
 					test_before_finalize(jobHandle);
 					publish_done(jobData);
 				} else {
 					// Copy the outgoing edges first. Once Done is published, whoever owns this job may delete it,
 					// which frees the edge storage and recycles the slot.
-					const auto edgeCnt = jobData.edges.depCnt;
+					const auto edgeCnt = jobData.depCnt;
 					auto* pEdges = (JobHandle*)alloca(sizeof(JobHandle) * edgeCnt);
 					copy_edges(jobData, pEdges);
 					if (!manualDelete)
