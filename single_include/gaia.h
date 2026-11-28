@@ -6085,7 +6085,11 @@ namespace gaia {
 			//! \param idx Value index.
 			//! \return Reconstructed value.
 			GAIA_NODISCARD constexpr static ValueType get(std::span<const uint8_t> s, size_t idx) noexcept {
-				return get_inter(meta::struct_to_tuple(ValueType{}), s, idx, std::make_index_sequence<TTupleItems>());
+				using Indices = std::make_index_sequence<TTupleItems>;
+				if constexpr (std::is_trivial_v<ValueType>)
+					return get_trivial(s, idx, Indices{});
+				else
+					return get_inter(meta::struct_to_tuple(ValueType{}), s, idx, Indices{});
 			}
 
 			//! Returns a read-only span over one SoA field.
@@ -6126,9 +6130,7 @@ namespace gaia {
 				//! Reconstructs the selected value.
 				//! \return Reconstructed value.
 				GAIA_NODISCARD constexpr operator ValueType() const noexcept {
-					return get_inter(
-							meta::struct_to_tuple(ValueType{}), {(const uint8_t*)m_data.data(), m_data.size()}, m_idx,
-							std::make_index_sequence<TTupleItems>());
+					return get({(const uint8_t*)m_data.data(), m_data.size()}, m_idx);
 				}
 			};
 
@@ -6173,6 +6175,23 @@ namespace gaia {
 				// Usage of unaligned_ref is not necessary because the memory is aligned.
 				auto* pCastData = (TMemberType*)(void*)data;
 				return pCastData[idx];
+			}
+
+			//! Reads a field and advances to the next aligned column.
+			template <typename Field>
+			GAIA_NODISCARD constexpr static const Field&
+			read_column(uintptr_t& address, size_t capacity, size_t idx) noexcept {
+				const auto& value = get_ref<const Field>((const uint8_t*)address, idx);
+				address = mem::align<Alignment>(address + sizeof(Field) * capacity);
+				return value;
+			}
+
+			//! Constructs a trivial value directly from the columns in declaration order.
+			template <size_t... Ids>
+			GAIA_NODISCARD constexpr static ValueType
+			get_trivial(std::span<const uint8_t> s, size_t idx, std::index_sequence<Ids...> /*no_name*/) noexcept {
+				auto address = mem::align<Alignment>((uintptr_t)s.data());
+				return {read_column<value_type<Ids>>(address, s.size(), idx)...};
 			}
 
 			template <typename Tup, size_t... Ids>

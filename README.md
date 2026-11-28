@@ -3651,7 +3651,7 @@ q.each([](ecs::Iter& it) {
 });
 ```
 
-Whole-value SoA reads and assignments materialize member values. The `get<N>()` and `set<N>()` field views access individual columns directly when a component has large members.
+Whole-value SoA reads return a component by value. Trivial components are constructed directly from their stored columns. The `get<N>()` and `set<N>()` field views access individual columns directly when a component has large members.
 
 You can even use SIMD intrinsics now without a worry.
 Note, this is just an example not an optimal way to rewrite the loop.
