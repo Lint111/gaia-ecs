@@ -52,6 +52,7 @@
 #include "gaia/cnt/sarray_ext.h"
 #include "gaia/core/span.h"
 #include "gaia/core/utility.h"
+#include "gaia/mem/arena.h"
 #include "gaia/util/logging.h"
 
 #include "gaia/mt/event.h"
@@ -1063,6 +1064,7 @@ namespace gaia {
 			static void* thread_func(void* pCtx) {
 				auto& ctx = *(ThreadCtx*)pCtx;
 
+				mem::detail::ArenaThreadOwner::arm_thread_exit();
 				detail::tl_workerCtx = &ctx;
 
 				// Set the worker thread name.

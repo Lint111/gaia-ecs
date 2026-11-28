@@ -2819,6 +2819,30 @@ TEST_CASE("Multithreading - Active wait keeps a completed job slot from being re
 	tp.set_background_workers(0);
 }
 
+TEST_CASE("Allocation arenas retire after first use from a worker TLS destructor") {
+	struct LateWorkerEntity {};
+	struct LateWorkerAllocation {
+		~LateWorkerAllocation() {
+			auto& allocator = mem::PagedAllocator<LateWorkerEntity, 64>::get();
+			allocator.free(allocator.alloc(0));
+		}
+	};
+
+	auto& tp = mt::ThreadPool::get();
+	tp.set_max_workers(0, 0);
+	tp.set_background_workers(1);
+	const auto job = tp.sched_background({[] {
+		thread_local LateWorkerAllocation late;
+		(void)&late;
+	}});
+	tp.wait(job);
+	const auto before = mem::detail::ArenaTestHooks::live();
+	tp.set_background_workers(0);
+	const auto after = mem::detail::ArenaTestHooks::live();
+	CHECK(after.arenas == before.arenas);
+	CHECK(after.bytes == before.bytes);
+}
+
 TEST_CASE("Multithreading - Delete clear job") {
 	auto& tp = mt::ThreadPool::get();
 	tp.set_max_workers(0, 0);
