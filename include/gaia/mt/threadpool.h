@@ -135,6 +135,8 @@ namespace gaia {
 			//! Test hook invoked right before a finished job publishes its Done state.
 			//! Lets tests stall a job inside that window to check what other threads may observe.
 			inline static void (*s_testBeforeFinalize)(JobHandle jobHandle) = nullptr;
+			//! Test hook invoked after the main thread registers to wait for runnable work.
+			inline static void (*s_testBeforeWaitForWork)() = nullptr;
 #endif
 
 		private:
@@ -884,6 +886,7 @@ namespace gaia {
 
 				// Wait until done
 				for (; (state & JobState::STATE_BITS_MASK) < JobState::Done; state = data->state.load()) {
+					const auto workEpoch = m_externalWaitEpoch.load(std::memory_order_acquire);
 					// The job we are waiting for is not finished yet, try running some other job in the meantime
 					JobHandle otherJobHandle;
 					const bool canHelpBackground = waitBackground && m_backgroundWorkersCnt == 0;
@@ -913,8 +916,13 @@ namespace gaia {
 					const auto workerBit = 1U << ctx->workerIdx;
 					const auto oldBlockedMask = m_blockedInWorkUntil.fetch_or(workerBit);
 					const auto newState = data->state.load();
-					if (newState == state) // still not JobState::Done?
+					if (newState == state && m_externalWaitEpoch.load() == workEpoch) {
+#if GAIA_ECS_TEST_HOOKS
+						if (s_testBeforeWaitForWork != nullptr)
+							s_testBeforeWaitForWork();
+#endif
 						Futex::wait(&m_blockedInWorkUntil, oldBlockedMask | workerBit, detail::WaitMaskAny);
+					}
 					m_blockedInWorkUntil.fetch_and(~workerBit);
 				}
 			}
@@ -1416,6 +1424,12 @@ namespace gaia {
 				Futex::wake(&m_externalWaitEpoch, detail::WaitMaskAll);
 			}
 
+			//! Wakes the main thread when a job starts or work reaches an unstaffed queue.
+			void wake_work_waiters() {
+				if (m_blockedInWorkUntil.load() != 0 && m_blockedInWorkUntil.exchange(0) != 0)
+					Futex::wake(&m_blockedInWorkUntil, detail::WaitMaskAll);
+			}
+
 			//! Publishes completion before checking for waiters, using the same ordering as the start handshake.
 			//! \param jobData Job that finished.
 			void publish_done(JobContainer& jobData) {
@@ -1766,8 +1780,9 @@ namespace gaia {
 					if (backgroundCnt != 0)
 						m_semBackground.release((int32_t)backgroundCnt);
 					if (pushedUnstaffed) {
-						//! A waiter that observes the new epoch also sees the queue publication.
+						//! Publish the queue change before checking either waiter registration.
 						m_externalWaitEpoch.fetch_add(1);
+						wake_work_waiters();
 						if (m_externalWaiters.load() != 0)
 							Futex::wake(&m_externalWaitEpoch, detail::WaitMaskAll);
 					}
@@ -1802,11 +1817,7 @@ namespace gaia {
 
 				m_jobManager.executing(jobData, ctx != nullptr ? ctx->workerIdx : ExternalWorker);
 
-				if (m_blockedInWorkUntil.load() != 0) {
-					const auto blockedCnt = m_blockedInWorkUntil.exchange(0);
-					if (blockedCnt != 0)
-						Futex::wake(&m_blockedInWorkUntil, detail::WaitMaskAll);
-				}
+				wake_work_waiters();
 
 				GAIA_ASSERT(jobData.idx != (uint32_t)-1 && jobData.data.gen != (uint32_t)-1);
 

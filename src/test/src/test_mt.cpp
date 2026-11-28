@@ -2,7 +2,9 @@
 
 #include <array>
 #include <chrono>
+#include <condition_variable>
 #include <limits>
+#include <mutex>
 #include <thread>
 
 //------------------------------------------------------------------------------
@@ -2724,6 +2726,59 @@ TEST_CASE("Multithreading - Reset skips a recycled automatic handle") {
 	tp.reset(stale);
 	CHECK(tp.done(current));
 	tp.del(current);
+}
+
+TEST_CASE("Multithreading - A main-thread wait wakes when its queue gains work") {
+	auto& tp = mt::ThreadPool::get();
+	tp.set_max_workers(2, 0);
+
+	mt::Event started;
+	mt::Event finishPrerequisite;
+	mt::Event prerequisiteReleased;
+	mt::Job prerequisite{[&] {
+		started.set();
+		finishPrerequisite.wait();
+		prerequisiteReleased.set();
+	}, mt::JobPriority::Low, mt::JobCreationFlags::ManualDelete};
+	const auto prerequisiteHandle = tp.add(GAIA_MOV(prerequisite));
+	mt::Job target{[] {}, mt::JobPriority::High, mt::JobCreationFlags::ManualDelete};
+	const auto targetHandle = tp.add(GAIA_MOV(target));
+	tp.dep(prerequisiteHandle, targetHandle);
+	tp.submit(targetHandle);
+	tp.submit(prerequisiteHandle);
+	started.wait();
+
+	std::mutex completionMutex;
+	std::condition_variable completion;
+	bool returned = false;
+	bool neededWake = false;
+	std::thread watchdog([&] {
+		prerequisiteReleased.wait();
+		std::unique_lock lock(completionMutex);
+		if (completion.wait_for(lock, std::chrono::seconds(3), [&] { return returned; }))
+			return;
+		lock.unlock();
+		neededWake = true;
+		(void)tp.sched(mt::Job{});
+	});
+
+	static mt::Event* finish = nullptr;
+	finish = &finishPrerequisite;
+	mt::ThreadPool::s_testBeforeWaitForWork = [] { finish->set(); };
+	tp.wait(targetHandle);
+	mt::ThreadPool::s_testBeforeWaitForWork = nullptr;
+	{
+		const std::lock_guard lock(completionMutex);
+		returned = true;
+	}
+	completion.notify_one();
+	watchdog.join();
+
+	CHECK_FALSE(neededWake);
+	tp.wait(prerequisiteHandle);
+	tp.del(targetHandle);
+	tp.del(prerequisiteHandle);
+	tp.set_max_workers(0, 0);
 }
 
 TEST_CASE("Multithreading - Active wait keeps a completed job slot from being reused") {
