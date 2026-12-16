@@ -810,13 +810,13 @@ Observers</h3>
 <div class="line">w.modify&lt;Position, <span class="keyword">true</span>&gt;(e);</div>
 <div class="line"><span class="comment">// OnSet triggered again.</span></div>
 <div class="line"> </div>
-<div class="line">w.query().all&lt;Position&amp;&gt;().<a class="code hl_function" href="namespacegaia_1_1core.html#a00878ab0e950060e7b2a404ce4346e05">each</a>([&amp;](Position&amp; pos) {</div>
+<div class="line">w.query().all&lt;Position&amp;&gt;().<a class="code hl_function" href="namespacegaia_1_1core.html#a3e3b0c75799f3708220deb129ef4eb1a">each</a>([&amp;](Position&amp; pos) {</div>
 <div class="line">  <span class="comment">// Still no new hit here. Query writes are deferred until the callback returns.</span></div>
 <div class="line">  pos = {10.0f, 11.0f, 12.0f};</div>
 <div class="line">});</div>
 <div class="line"><span class="comment">// OnSet triggered again after the callback completed.</span></div>
 <div class="line"><span class="comment">// For query writes, OnSet is delivered once per modified matching entity.</span></div>
-<div class="ttc" id="anamespacegaia_1_1core_html_a00878ab0e950060e7b2a404ce4346e05"><div class="ttname"><a href="namespacegaia_1_1core.html#a00878ab0e950060e7b2a404ce4346e05">gaia::core::each</a></div><div class="ttdeci">constexpr void each(Func func)</div><div class="ttdoc">Compile-time for loop. Performs Iters iterations.</div><div class="ttdef"><b>Definition</b> utility.h:891</div></div>
+<div class="ttc" id="anamespacegaia_1_1core_html_a3e3b0c75799f3708220deb129ef4eb1a"><div class="ttname"><a href="namespacegaia_1_1core.html#a3e3b0c75799f3708220deb129ef4eb1a">gaia::core::each</a></div><div class="ttdeci">constexpr Func each(InputIt first, InputIt last, Func func)</div><div class="ttdoc">Applies func to every element in the iterator range [first, last).</div><div class="ttdef"><b>Definition</b> algorithm.h:127</div></div>
 </div><!-- fragment --><h4 class="doxsection"><a class="anchor" id="observers-for-relation-pairs"></a>
 Observers for relation pairs</h4>
 <p>Observers also work with relation pairs. Use them when a relation change should run code right away. The callback is normal user code. It can update a store, rebuild an index, notify gameplay code, or save work for a later pass.</p>
@@ -2257,7 +2257,7 @@ Running several queries</h3>
 </div><!-- fragment --><p><span class="tt">dep(move, bounds)</span> means the first query and its effects finish before the second query is matched and executed. Independent registrations can run concurrently. <span class="tt">run()</span> waits for the whole batch and returns its result. Register once and call <span class="tt">run()</span> again for each update.</p>
 <p>Keep the queries and World alive and at stable addresses while the batch exists. Declare queries before the batch, as above. Callbacks use copies of the registered callable on each run. Store persistent state outside those copies. Declare all component reads and writes, including accesses through captured objects.</p>
 <p>The application code is the same with a custom scheduler. Install its adapter with <span class="tt">w.set_sched(...)</span> and keep using the batch. Direct <span class="tt">job()</span> and <span class="tt">QueryJobScope</span> are only needed when your application must manage individual scheduler jobs itself.</p>
-<p>See the runnable <a href="src/examples/example_query_jobs">query jobs example</a> for parallel iteration, dependent queries and an external scheduler. See <a class="el" href="#query-batch-details">query batch details</a> for result handling and optional scheduling controls, or <a class="el" href="#manual-query-jobs">manual query jobs</a> for low-level integration.</p>
+<p>See the runnable <a href="https://github.com/richardbiely/gaia-ecs/tree/main/src/examples/example_query_jobs">query jobs example</a> for parallel iteration, dependent queries and an external scheduler. See <a class="el" href="#query-batch-details">query batch details</a> for result handling and optional scheduling controls, or <a class="el" href="#manual-query-jobs">manual query jobs</a> for low-level integration.</p>
 <h2 class="doxsection"><a class="anchor" id="relationships"></a>
 Relationships</h2>
 <h3 class="doxsection"><a class="anchor" id="relationship-basics"></a>
@@ -2517,7 +2517,7 @@ Component inheritance</h3>
 <div class="line">w.set&lt;Unit&gt;(e) = {90};         <span class="comment">// writes Warrior::hp</span></div>
 <div class="line"> </div>
 <div class="line"><span class="comment">// Warrior and Wizard entities both match</span></div>
-<div class="line">w.query().all&lt;Unit&gt;().<a class="code hl_function" href="namespacegaia_1_1core.html#a00878ab0e950060e7b2a404ce4346e05">each</a>([](<span class="keyword">const</span> Unit&amp; u) {</div>
+<div class="line">w.query().all&lt;Unit&gt;().<a class="code hl_function" href="namespacegaia_1_1core.html#a3e3b0c75799f3708220deb129ef4eb1a">each</a>([](<span class="keyword">const</span> Unit&amp; u) {</div>
 <div class="line">  <span class="comment">// ...</span></div>
 <div class="line">});</div>
 </div><!-- fragment --><p>Runtime components opt in by adding the <span class="tt">ecs::Inheritable</span> trait to the base entity.</p>
@@ -3361,7 +3361,7 @@ Runtime serialization</h3>
 <div class="line">    <span class="keywordflow">return</span> m_writtenBytes;</div>
 <div class="line">  }</div>
 <div class="line">};</div>
-<div class="ttc" id="anamespacegaia_1_1ser_html_a0079e1ecf080d80bf1b71ede15340659"><div class="ttname"><a href="namespacegaia_1_1ser.html#a0079e1ecf080d80bf1b71ede15340659">gaia::ser::bytes</a></div><div class="ttdeci">GAIA_NODISCARD uint32_t bytes(const T &amp;data)</div><div class="ttdoc">Calculates how many bytes data would need when serialized via ser::save. Useful when a destination st...</div><div class="ttdef"><b>Definition</b> ser_ct.h:88</div></div>
+<div class="ttc" id="anamespacegaia_1_1ser_html_a0079e1ecf080d80bf1b71ede15340659"><div class="ttname"><a href="namespacegaia_1_1ser.html#a0079e1ecf080d80bf1b71ede15340659">gaia::ser::bytes</a></div><div class="ttdeci">GAIA_NODISCARD uint32_t bytes(const T &amp;data)</div><div class="ttdoc">Calculates how many bytes data would need when serialized via ser::save. Useful when a destination st...</div><div class="ttdef"><b>Definition</b> ser_ct.h:111</div></div>
 </div><!-- fragment --><p>This way you can create your own runtime format and behavior (alignment policy, versioning, metadata handling, etc.).</p>
 <p>Runtime serialization is tied to ECS world. You can hook it up via <span class="tt">World::set_serializer</span>.</p>
 <div class="fragment"><div class="line">ecs::World world;</div>
@@ -3814,6 +3814,7 @@ Worlds, threads, and allocation arenas</h3>
 <p>For manual scheduler integration, <span class="tt">Query::job()</span> prepares work eagerly on the coordinator and <span class="tt">ecs::QueryJobScope</span> groups its completion effects. Neither API makes arbitrary concurrent <span class="tt">each()</span> calls or concurrent job preparation safe. See <a class="el" href="#scheduler-adapters">scheduler adapters</a> for both workflows.</p>
 <p><span class="tt">mem::SmallBlockAllocator</span>, <span class="tt">ecs::ChunkAllocator</span>, and <span class="tt">mem::PagedAllocator</span> are shared by every World in the process and are not locked by default.</p>
 <p>To run several Worlds at once, set <span class="tt">GAIA_ALLOC_ARENA_LOCK</span> to <span class="tt">1</span> before including gaia.h, or pass <span class="tt">-DGAIA_ALLOC_ARENA_LOCK=1</span>. The allocators then take a spinlock on <span class="tt">alloc</span> / <span class="tt">free</span> / <span class="tt">flush</span>. That does not make one World safe to mutate from two threads. The default is <span class="tt">0</span>. With the lock off, assert builds abort if two threads enter an allocator together.</p>
+<p>At shutdown the arenas release cached pages and keep their control state available to older static owners. Later frees release each page as soon as it becomes empty.</p>
 <p>The job system (<span class="tt">mt::ThreadPool</span>) has its own synchronization and is not affected by this flag.</p>
 <h3 class="doxsection"><a class="anchor" id="jobs"></a>
 Jobs</h3>
@@ -3976,7 +3977,7 @@ Threads</h3>
 <div class="line"><span class="comment">// No frame worker threads are used. If there were any before, they are destroyed.</span></div>
 <div class="line"><span class="comment">// All processing is happening on the main thread.</span></div>
 <div class="line">tp.set_max_workers(0, 0);</div>
-</div><!-- fragment --><p>The number of frame worker threads for a given performance level can be adjusted via <span class="tt">ThreadPool::set_workers_high_prio</span> and <span class="tt">ThreadPool::set_workers_low_prio</span>. By default, all frame workers created are high-priority ones.</p>
+</div><!-- fragment --><p>The number of frame worker threads for a given performance level can be adjusted via <span class="tt">ThreadPool::set_workers_high_prio</span> and <span class="tt">ThreadPool::set_workers_low_prio</span>. The default split uses the detected efficiency-core count where available. If detection is unavailable, all frame workers use high priority.</p>
 <div class="fragment"><div class="line"><span class="keyword">auto</span>&amp; tp = mt::ThreadPool::get();</div>
 <div class="line"> </div>
 <div class="line"><span class="comment">// Get the number of worker threads available for this system.</span></div>
@@ -4399,11 +4400,11 @@ Examples</h2>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><a href="https://github.com/richardbiely/gaia-ecs/tree/main/src/examples/example1">Standalone</a>  </td><td class="markdownTableBodyNone">A dummy example showing how to use the framework in a standalone project.  </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><a href="https://github.com/richardbiely/gaia-ecs/tree/main/src/examples/app">DLL</a>  </td><td class="markdownTableBodyNone">A dummy example showing how to use the framework as a dynamic library that is used by an executable.  </td></tr>
+<td class="markdownTableBodyNone"><a href="src/examples/example_dll">DLL</a> and <a href="src/examples/example_app">app</a>  </td><td class="markdownTableBodyNone">The DLL exports the World wrapper’s constructor, cleanup and destructor so allocation and release stay in the same module.  </td></tr>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><a href="https://github.com/richardbiely/gaia-ecs/tree/main/src/examples/example2">Basic</a>  </td><td class="markdownTableBodyNone">Simple example using some basic features of the framework.  </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><a href="src/examples/example_query_jobs">Query jobs</a>  </td><td class="markdownTableBodyNone">Parallel iteration and dependent query batches. Runs the same batch with Gaia's scheduler and a small external scheduler adapter, with no manual job management in application code.  </td></tr>
+<td class="markdownTableBodyNone"><a href="https://github.com/richardbiely/gaia-ecs/tree/main/src/examples/example_query_jobs">Query jobs</a>  </td><td class="markdownTableBodyNone">Parallel iteration and dependent query batches. Runs the same batch with Gaia's scheduler and a small external scheduler adapter, with no manual job management in application code.  </td></tr>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><a href="https://github.com/richardbiely/gaia-ecs/tree/main/src/examples/example_roguelike">Roguelike</a>  </td><td class="markdownTableBodyNone">Playable five-floor dungeon demonstrating application architecture, systems, phases, prefabs, relationships, change detection, command buffers, and deterministic collision. See the <a href="https://github.com/richardbiely/gaia-ecs/blob/main/src/examples/example_roguelike/README.md">example README</a>.  </td></tr>
 <tr class="markdownTableRowOdd">

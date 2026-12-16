@@ -121,7 +121,9 @@ Classes</h2></td></tr>
 <tr class="memitem:is_5Ftrivially_5Fserializable" id="r_is_5Ftrivially_5Fserializable"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgaia_1_1ser_1_1is__trivially__serializable.html">is_trivially_serializable</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reports whether a type may be serialized by copying its representation.  <a href="structgaia_1_1ser_1_1is__trivially__serializable.html#details">More...</a><br /></td></tr>
 <tr class="memitem:is_5Fint_5Fkind_5Fid" id="r_is_5Fint_5Fkind_5Fid"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgaia_1_1ser_1_1is__int__kind__id.html">is_int_kind_id</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reports whether T is an integral type with a fixed-width serialization identifier.  <a href="structgaia_1_1ser_1_1is__int__kind__id.html#details">More...</a><br /></td></tr>
 <tr class="memitem:is_5Fflt_5Fkind_5Fid" id="r_is_5Fflt_5Fkind_5Fid"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgaia_1_1ser_1_1is__flt__kind__id.html">is_flt_kind_id</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Reports whether T is a floating-point type with a serialization identifier.  <a href="structgaia_1_1ser_1_1is__flt__kind__id.html#details">More...</a><br /></td></tr>
 <tr class="memitem:serializer_5Fctx" id="r_serializer_5Fctx"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgaia_1_1ser_1_1serializer__ctx.html">serializer_ctx</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Opaque runtime serializer context passed around as a single object.  <a href="structgaia_1_1ser_1_1serializer__ctx.html#details">More...</a><br /></td></tr>
 <tr class="memitem:serializer" id="r_serializer"><td class="memItemLeft" align="right" valign="top">struct &#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="structgaia_1_1ser_1_1serializer.html">serializer</a></td></tr>
@@ -156,6 +158,15 @@ using&#160;</td><td class="memItemRight" valign="bottom"><b>bytes_fn</b> = uint3
 <tr class="memitem:ad9d3b0f057bf00c60d3ada7e183daa88" id="r_ad9d3b0f057bf00c60d3ada7e183daa88"><td class="memItemLeft" align="right" valign="top"><a id="ad9d3b0f057bf00c60d3ada7e183daa88" name="ad9d3b0f057bf00c60d3ada7e183daa88"></a>
 using&#160;</td><td class="memItemRight" valign="bottom"><b>seek_fn</b> = void (*)(void*, uint32_t)</td></tr>
 <tr class="memdesc:ad9d3b0f057bf00c60d3ada7e183daa88"><td class="mdescLeft">&#160;</td><td class="mdescRight">Type-erased callback that moves the cursor. <br /></td></tr>
+<tr class="memitem:acb970a5d4a11d7e7ae25cbd4c04609fb" id="r_acb970a5d4a11d7e7ae25cbd4c04609fb"><td class="memItemLeft" align="right" valign="top"><a id="acb970a5d4a11d7e7ae25cbd4c04609fb" name="acb970a5d4a11d7e7ae25cbd4c04609fb"></a>
+using&#160;</td><td class="memItemRight" valign="bottom"><b>resize_fn</b> = void (*)(void*, uint32_t)</td></tr>
+<tr class="memdesc:acb970a5d4a11d7e7ae25cbd4c04609fb"><td class="mdescLeft">&#160;</td><td class="mdescRight">Type-erased callback that resizes buffered byte count. <br /></td></tr>
+<tr class="memitem:a4c84569be1e4d882e97f5b481160f03a" id="r_a4c84569be1e4d882e97f5b481160f03a"><td class="memItemLeft" align="right" valign="top"><a id="a4c84569be1e4d882e97f5b481160f03a" name="a4c84569be1e4d882e97f5b481160f03a"></a>
+using&#160;</td><td class="memItemRight" valign="bottom"><b>failed_fn</b> = bool (*)(const void*)</td></tr>
+<tr class="memdesc:a4c84569be1e4d882e97f5b481160f03a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Type-erased callback that queries sticky failure state. <br /></td></tr>
+<tr class="memitem:ac4402b5bdfb5463e0b4b33c5582c3c19" id="r_ac4402b5bdfb5463e0b4b33c5582c3c19"><td class="memItemLeft" align="right" valign="top"><a id="ac4402b5bdfb5463e0b4b33c5582c3c19" name="ac4402b5bdfb5463e0b4b33c5582c3c19"></a>
+using&#160;</td><td class="memItemRight" valign="bottom"><b>fail_fn</b> = void (*)(void*)</td></tr>
+<tr class="memdesc:ac4402b5bdfb5463e0b4b33c5582c3c19"><td class="mdescLeft">&#160;</td><td class="mdescRight">Type-erased callback that marks a backend as failed. <br /></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-enum-members" class="groupheader"><a id="enum-members" name="enum-members"></a>
 Enumerations</h2></td></tr>

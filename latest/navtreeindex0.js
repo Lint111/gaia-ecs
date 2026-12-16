@@ -1,5 +1,6 @@
 var NAVTREEINDEX0 =
 {
+"algorithm_8h_source.html":[11,0,0,0,2,1],
 "annotated.html":[10,0],
 "api_8h_source.html":[11,0,0,0,3,1],
 "api_8inl_source.html":[11,0,0,0,3,2],
@@ -7,7 +8,7 @@ var NAVTREEINDEX0 =
 "archetype__common_8h_source.html":[11,0,0,0,3,4],
 "archetype__graph_8h_source.html":[11,0,0,0,3,5],
 "array__utils_8h_source.html":[11,0,0,0,0,0,0],
-"bit__utils_8h_source.html":[11,0,0,0,2,1],
+"bit__utils_8h_source.html":[11,0,0,0,2,2],
 "bitset_8h_source.html":[11,0,0,0,0,1],
 "bitset__iterator_8h_source.html":[11,0,0,0,0,2],
 "chunk_8h_source.html":[11,0,0,0,3,6],
@@ -116,6 +117,8 @@ var NAVTREEINDEX0 =
 "classgaia_1_1cnt_1_1darr.html#a05c62b5d0a2e757cbadcbfde424153b0":[10,0,0,0,17,18],
 "classgaia_1_1cnt_1_1darr.html#a0a94c659a1fbae9b0b7c06dcf304f778":[9,0,0,0,18,41],
 "classgaia_1_1cnt_1_1darr.html#a0a94c659a1fbae9b0b7c06dcf304f778":[10,0,0,0,17,41],
+"classgaia_1_1cnt_1_1darr.html#a127082400b87f02bbe89b75a3bbf044f":[9,0,0,0,18,42],
+"classgaia_1_1cnt_1_1darr.html#a127082400b87f02bbe89b75a3bbf044f":[10,0,0,0,17,42],
 "classgaia_1_1cnt_1_1darr.html#a13a0898ae0629fe83838388ea2b99ada":[9,0,0,0,18,40],
 "classgaia_1_1cnt_1_1darr.html#a13a0898ae0629fe83838388ea2b99ada":[10,0,0,0,17,40],
 "classgaia_1_1cnt_1_1darr.html#a1419103636f85d532fb56317d45a97f2":[9,0,0,0,18,8],
@@ -230,8 +233,6 @@ var NAVTREEINDEX0 =
 "classgaia_1_1cnt_1_1darr.html#aeeacff661493bc2e5c01f04345500042":[10,0,0,0,17,28],
 "classgaia_1_1cnt_1_1darr.html#af2052847650672310a737eb6bfda7acd":[9,0,0,0,18,7],
 "classgaia_1_1cnt_1_1darr.html#af2052847650672310a737eb6bfda7acd":[10,0,0,0,17,7],
-"classgaia_1_1cnt_1_1darr.html#af5046ef3e7bf51406b687dab60a9e525":[9,0,0,0,18,42],
-"classgaia_1_1cnt_1_1darr.html#af5046ef3e7bf51406b687dab60a9e525":[10,0,0,0,17,42],
 "classgaia_1_1cnt_1_1darr.html#afd47ef1fe26d7f5f3305ce8d2c62ba4e":[9,0,0,0,18,43],
 "classgaia_1_1cnt_1_1darr.html#afd47ef1fe26d7f5f3305ce8d2c62ba4e":[10,0,0,0,17,43],
 "classgaia_1_1cnt_1_1darr.html#afe43aef0be128dcfcf26b613bf90ad2e":[9,0,0,0,18,1],
@@ -248,6 +249,5 @@ var NAVTREEINDEX0 =
 "classgaia_1_1cnt_1_1darr__ext.html#a02e3b1a34d0065fe75d3c22df8cab83b":[10,0,0,0,15,50],
 "classgaia_1_1cnt_1_1darr__ext.html#a05733fa12954b67f076ecfa444155d25":[9,0,0,0,16,34],
 "classgaia_1_1cnt_1_1darr__ext.html#a05733fa12954b67f076ecfa444155d25":[10,0,0,0,15,34],
-"classgaia_1_1cnt_1_1darr__ext.html#a0aad625ff8fb437840b8edf2ffa69c7b":[9,0,0,0,16,62],
-"classgaia_1_1cnt_1_1darr__ext.html#a0aad625ff8fb437840b8edf2ffa69c7b":[10,0,0,0,15,62]
+"classgaia_1_1cnt_1_1darr__ext.html#a0aad625ff8fb437840b8edf2ffa69c7b":[9,0,0,0,16,62]
 };
