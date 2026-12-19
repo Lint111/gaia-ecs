@@ -267,6 +267,13 @@ add_test(
 	COMMAND ${CMAKE_COMMAND}
 		"-DEXECUTABLE=$<TARGET_FILE:gaia_test_storage_process>"
 		-P "${CMAKE_CURRENT_SOURCE_DIR}/expect_oversized_row.cmake")
+set(PROJ_NAME_FUTEX_TU "gaia_test_futex_tu")
+add_executable(${PROJ_NAME_FUTEX_TU} src/test_futex_tu.cpp src/test_futex_tu2.cpp)
+target_link_libraries(${PROJ_NAME_FUTEX_TU} PRIVATE Threads::Threads)
+target_include_directories(${PROJ_NAME_FUTEX_TU} PRIVATE ${PROJECT_SOURCE_DIR}/include)
+add_test(NAME ${PROJ_NAME_FUTEX_TU} COMMAND $<TARGET_FILE:${PROJ_NAME_FUTEX_TU}>)
+set_tests_properties(${PROJ_NAME_FUTEX_TU} PROPERTIES TIMEOUT 30)
+
 add_test(NAME ${PROJ_NAME_ROBIN_HOOD_HAS_HASH} COMMAND $<TARGET_FILE:${PROJ_NAME_ROBIN_HOOD_HAS_HASH}>)
 add_test(
 	NAME ${PROJ_NAME_ROBIN_HOOD_HAS_HASH_SINGLE_HEADER}

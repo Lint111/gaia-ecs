@@ -41,7 +41,10 @@ namespace gaia {
 
 			//! Per-thread wait node. A thread can only be waiting on a single futex at a time.
 			//! Do NOT call Futex::wait() from the same thread concurrently (e.g. via fibers or coroutines).
-			inline thread_local FutexWaitNode t_WaitNode;
+			inline FutexWaitNode& wait_node() {
+				static thread_local FutexWaitNode n;
+				return n;
+			}
 			//! \endcond
 
 		} // namespace detail
@@ -79,7 +82,7 @@ namespace gaia {
 				GAIA_ASSERT(waitMask != 0);
 
 				auto& bucket = detail::FutexBucket::get(pFutexValue);
-				auto& node = detail::t_WaitNode;
+				auto& node = detail::wait_node();
 				node.pFutexValue = pFutexValue;
 				node.waitMask = waitMask;
 
