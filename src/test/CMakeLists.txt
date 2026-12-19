@@ -142,6 +142,19 @@ if(TARGET single_header)
 	add_dependencies(${PROJ_NAME_FNV1A_SINGLE_HEADER} single_header)
 endif()
 
+set(PROJ_NAME_ROBIN_HOOD_HAS_HASH "gaia_test_robin_hood_has_hash")
+add_executable(${PROJ_NAME_ROBIN_HOOD_HAS_HASH} src/test_robin_hood_has_hash.cpp)
+target_link_libraries(${PROJ_NAME_ROBIN_HOOD_HAS_HASH} PRIVATE Threads::Threads)
+target_include_directories(${PROJ_NAME_ROBIN_HOOD_HAS_HASH} PRIVATE ${PROJECT_SOURCE_DIR}/include)
+
+set(PROJ_NAME_ROBIN_HOOD_HAS_HASH_SINGLE_HEADER "gaia_test_robin_hood_has_hash_single_header")
+add_executable(${PROJ_NAME_ROBIN_HOOD_HAS_HASH_SINGLE_HEADER} src/test_robin_hood_has_hash.cpp)
+target_link_libraries(${PROJ_NAME_ROBIN_HOOD_HAS_HASH_SINGLE_HEADER} PRIVATE Threads::Threads)
+target_include_directories(${PROJ_NAME_ROBIN_HOOD_HAS_HASH_SINGLE_HEADER} PRIVATE ${PROJECT_SOURCE_DIR}/single_include)
+if(TARGET single_header)
+	add_dependencies(${PROJ_NAME_ROBIN_HOOD_HAS_HASH_SINGLE_HEADER} single_header)
+endif()
+
 add_test(NAME ${PROJ_NAME} COMMAND $<TARGET_FILE:${PROJ_NAME}>)
 add_test(
 	NAME ${PROJ_NAME_NO_AUTOREG}
@@ -254,3 +267,7 @@ add_test(
 	COMMAND ${CMAKE_COMMAND}
 		"-DEXECUTABLE=$<TARGET_FILE:gaia_test_storage_process>"
 		-P "${CMAKE_CURRENT_SOURCE_DIR}/expect_oversized_row.cmake")
+add_test(NAME ${PROJ_NAME_ROBIN_HOOD_HAS_HASH} COMMAND $<TARGET_FILE:${PROJ_NAME_ROBIN_HOOD_HAS_HASH}>)
+add_test(
+	NAME ${PROJ_NAME_ROBIN_HOOD_HAS_HASH_SINGLE_HEADER}
+	COMMAND $<TARGET_FILE:${PROJ_NAME_ROBIN_HOOD_HAS_HASH_SINGLE_HEADER}>)
