@@ -17044,7 +17044,7 @@ namespace robin_hood {
 		struct has_hash: public std::false_type {};
 
 		template <typename T>
-		struct has_hash<T, std::void_t<decltype(T::hash)>>: public std::true_type {};
+		struct has_hash<T, std::void_t<decltype(std::declval<const T&>().hash)>>: public std::true_type {};
 
 		// make sure this is not inlined as it is slow and dramatically enlarges code, thus making other
 		// inlinings more difficult. Throws are also generally the slow path.
