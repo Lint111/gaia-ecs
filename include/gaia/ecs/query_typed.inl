@@ -69,7 +69,9 @@ namespace gaia {
 			template <typename Func>
 			inline QueryImpl::QueryPlan QueryImpl::test_typed_plan(Func func) {
 				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				if (!prepare_query(queryInfo))
+					return QueryPlan{QueryPlanMode::Empty};
+				match_all_validated(queryInfo);
 
 				using InputArgs = decltype(core::func_args(&Func::operator()));
 	#if GAIA_ASSERT_ENABLED
@@ -85,7 +87,9 @@ namespace gaia {
 
 			inline QueryImpl::QueryPlan QueryImpl::test_iter_plan(Constraints constraints) {
 				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				if (!prepare_query(queryInfo))
+					return QueryPlan{QueryPlanMode::Empty};
+				match_all_validated(queryInfo);
 				return prepare_query_plan(queryInfo, constraints);
 			}
 #endif
@@ -1565,7 +1569,9 @@ namespace gaia {
 				const QueryExecScope execScope(m_execTracker);
 #endif
 				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				if (!prepare_query(queryInfo))
+					return;
+				match_all_validated(queryInfo);
 				const auto plan = prepare_query_plan(queryInfo, state);
 				if (execType == QueryExecType::Default && ops.runSparsePlan != nullptr &&
 						(plan.mode == QueryPlanMode::SparseDense || plan.mode == QueryPlanMode::EntitySeed)) {
@@ -1600,7 +1606,9 @@ namespace gaia {
 				const QueryExecScope execScope(m_execTracker);
 #endif
 				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				if (!prepare_query(queryInfo))
+					return;
+				match_all_validated(queryInfo);
 
 				switch (execType) {
 					case QueryExecType::Parallel:
@@ -1651,7 +1659,9 @@ namespace gaia {
 				const QueryExecScope execScope(m_execTracker);
 #endif
 				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				if (!prepare_query(queryInfo))
+					return;
+				match_all_validated(queryInfo);
 				const auto plan = prepare_query_plan(queryInfo, state);
 
 				switch (execType) {
@@ -1894,6 +1904,14 @@ namespace gaia {
 #if GAIA_ASSERT_ENABLED
 				const QueryExecScope execScope(m_execTracker);
 #endif
+				auto& queryInfo = fetch();
+				// A rejected query prepares no work in any mode.
+				if (!prepare_query(queryInfo)) {
+					if (status != nullptr)
+						*status = QueryJobStatus::Empty;
+					return {};
+				}
+
 				if (status != nullptr)
 					*status = QueryJobStatus::InvalidMode;
 				if (execType != QueryExecType::Default && execType != QueryExecType::Parallel &&
@@ -1910,8 +1928,7 @@ namespace gaia {
 				if (execType == QueryExecType::Default ? scheduler.add == nullptr : scheduler.add_par == nullptr)
 					return {};
 
-				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				match_all_validated(queryInfo);
 				sync_uncached_caches(queryInfo);
 				const auto plan = prepare_query_plan(queryInfo, Constraints::EnabledOnly);
 
@@ -2060,8 +2077,15 @@ namespace gaia {
 
 			template <typename Func>
 			inline void QueryImpl::each_iter(Iter& it, Func func) {
-				using InputArgs = decltype(core::func_args(&Func::operator()));
 				auto& queryInfo = fetch();
+				if (!prepare_query(queryInfo))
+					return;
+				each_iter_validated(queryInfo, it, func);
+			}
+
+			template <typename Func>
+			inline void QueryImpl::each_iter_validated(QueryInfo& queryInfo, Iter& it, Func func) {
+				using InputArgs = decltype(core::func_args(&Func::operator()));
 
 #if GAIA_ASSERT_ENABLED
 				GAIA_ASSERT(typed_query_args_match_query(queryInfo, InputArgs{}));
@@ -2078,6 +2102,15 @@ namespace gaia {
 					void (*runDirectFastChunk)(QueryImpl&, Iter&, void*, const TypedQueryExecState&),
 					void (*runMappedChunk)(QueryImpl&, const QueryInfo&, Iter&, void*, const TypedQueryExecState&)) {
 				auto& queryInfo = fetch();
+				if (!prepare_query(queryInfo))
+					return;
+				each_iter_erased_validated(queryInfo, it, pFunc, state, runDirectFastChunk, runMappedChunk);
+			}
+
+			inline void QueryImpl::each_iter_erased_validated(
+					QueryInfo& queryInfo, Iter& it, void* pFunc, const TypedQueryExecState& state,
+					void (*runDirectFastChunk)(QueryImpl&, Iter&, void*, const TypedQueryExecState&),
+					void (*runMappedChunk)(QueryImpl&, const QueryInfo&, Iter&, void*, const TypedQueryExecState&)) {
 				it.ctx(m_ctx);
 				it.set_query_access(&queryInfo.ctx().data);
 				if (state.canUseDirectChunkEval) {
@@ -2208,7 +2241,9 @@ namespace gaia {
 				const QueryExecScope execScope(m_execTracker);
 #endif
 				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				if (!prepare_query(queryInfo))
+					return;
+				match_all_validated(queryInfo);
 				const auto ordered = ordered_entities_walk(queryInfo, relation, order, constraints);
 
 				using InputArgs = decltype(core::func_args(&Func::operator()));
@@ -2380,13 +2415,15 @@ namespace gaia {
 				const QueryExecScope execScope(m_execTracker);
 #endif
 				auto& queryInfo = fetch();
+				if (!prepare_query(queryInfo))
+					return;
 #if GAIA_ASSERT_ENABLED
 				GAIA_ASSERT(
 						ChunkIterImpl::allows_term_access(
 								queryInfo.ctx().data, typed_query_arg_meta<typename Container::value_type>(*queryInfo.world()).termId,
 								false));
 #endif
-				match_all(queryInfo);
+				match_all_validated(queryInfo);
 
 				const bool hasFilters = queryInfo.has_filters();
 				if (hasFilters) {

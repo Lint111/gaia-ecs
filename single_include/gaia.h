@@ -15687,12 +15687,21 @@ GAIA_GCC_WARNING_DISABLE("-Wconversion")
 // SOFTWARE.
 
 #ifndef GAIA_ROBIN_HOOD_H_INCLUDED
-	#define GAIA_ROBIN_HOOD_H_INCLUDED
+#define GAIA_ROBIN_HOOD_H_INCLUDED
 
-	// see https://semver.org/
-	#define GAIA_ROBIN_HOOD_VERSION_MAJOR 3 // for incompatible API changes
-	#define GAIA_ROBIN_HOOD_VERSION_MINOR 11 // for adding functionality in a backwards-compatible manner
-	#define GAIA_ROBIN_HOOD_VERSION_PATCH 5 // for backwards-compatible bug fixes
+// see https://semver.org/
+#define GAIA_ROBIN_HOOD_VERSION_MAJOR 3 // for incompatible API changes
+#define GAIA_ROBIN_HOOD_VERSION_MINOR 11 // for adding functionality in a backwards-compatible manner
+#define GAIA_ROBIN_HOOD_VERSION_PATCH 5 // for backwards-compatible bug fixes
+
+
+#include <cstdlib>
+#include <cstring>
+#include <initializer_list>
+#include <new>
+#include <tuple>
+#include <type_traits>
+#include <utility>
 
 
 //! \file
@@ -16906,115 +16915,108 @@ namespace gaia {
 	} // namespace ser
 } // namespace gaia
 
-	// #define GAIA_ROBIN_HOOD_STD_SMARTPOINTERS
-	#if defined(GAIA_ROBIN_HOOD_STD_SMARTPOINTERS)
-		#include <memory>
-	#endif
+// #define GAIA_ROBIN_HOOD_STD_SMARTPOINTERS
+#if defined(GAIA_ROBIN_HOOD_STD_SMARTPOINTERS)
+	#include <memory>
+#endif
 
-	// #define GAIA_ROBIN_HOOD_LOG_ENABLED
-	#ifdef GAIA_ROBIN_HOOD_LOG_ENABLED
-		#define GAIA_ROBIN_HOOD_LOG(x, ...) GAIA_LOG_D("L:%s@%d: " x, __FUNCTION__, __LINE__, ##__VA_ARGS__)
+// #define GAIA_ROBIN_HOOD_LOG_ENABLED
+#ifdef GAIA_ROBIN_HOOD_LOG_ENABLED
+	#define GAIA_ROBIN_HOOD_LOG(x, ...) GAIA_LOG_D("L:%s@%d: " x, __FUNCTION__, __LINE__, ##__VA_ARGS__)
+#else
+	#define GAIA_ROBIN_HOOD_LOG(...)
+#endif
+
+// #define GAIA_ROBIN_HOOD_TRACE_ENABLED
+#ifdef GAIA_ROBIN_HOOD_TRACE_ENABLED
+	#define GAIA_ROBIN_HOOD_TRACE(x, ...) GAIA_LOG_D("T:%s@%d: " x, __FUNCTION__, __LINE__, ##__VA_ARGS__)
+#else
+	#define GAIA_ROBIN_HOOD_TRACE(...)
+#endif
+
+// all non-argument macros should use this facility. See
+// https://www.fluentcpp.com/2019/05/28/better-macros-better-flags/
+#define GAIA_ROBIN_HOOD(x) GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_##x()
+
+// mark unused members with this macro
+#define GAIA_ROBIN_HOOD_UNUSED(identifier)
+
+// bitness
+#if SIZE_MAX == UINT32_MAX
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() 32
+#elif SIZE_MAX == UINT64_MAX
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() 64
+#else
+	#error Unsupported bitness
+#endif
+
+// exceptions
+#if !defined(__cpp_exceptions) && !defined(__EXCEPTIONS) && !defined(_CPPUNWIND)
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_EXCEPTIONS() 0
+	#define GAIA_ROBIN_HOOD_STD_OUT_OF_RANGE void
+#else
+	#include <stdexcept>
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_EXCEPTIONS() 1
+	#define GAIA_ROBIN_HOOD_STD_OUT_OF_RANGE std::out_of_range
+#endif
+
+// count leading/trailing bits
+#if !defined(GAIA_ROBIN_HOOD_DISABLE_INTRINSICS)
+	#if GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() == 32
+		#define GAIA_ROBIN_HOOD_COUNT_TRAILING_ZEROES(x) GAIA_CLZ(x)
+		#define GAIA_ROBIN_HOOD_COUNT_LEADING_ZEROES(x) GAIA_CTZ(x)
 	#else
-		#define GAIA_ROBIN_HOOD_LOG(...)
+		#define GAIA_ROBIN_HOOD_COUNT_TRAILING_ZEROES(x) GAIA_CLZ64(x)
+		#define GAIA_ROBIN_HOOD_COUNT_LEADING_ZEROES(x) GAIA_CTZ64(x)
 	#endif
 #endif
 
-	// #define GAIA_ROBIN_HOOD_TRACE_ENABLED
-	#ifdef GAIA_ROBIN_HOOD_TRACE_ENABLED
-		#define GAIA_ROBIN_HOOD_TRACE(x, ...) GAIA_LOG_D("T:%s@%d: " x, __FUNCTION__, __LINE__, ##__VA_ARGS__)
-	#else
-		#define GAIA_ROBIN_HOOD_TRACE(...)
-	#endif
+// fallthrough
+#ifndef __has_cpp_attribute // For backwards compatibility
+	#define __has_cpp_attribute(x) 0
+#endif
+#if __has_cpp_attribute(fallthrough)
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_FALLTHROUGH() [[fallthrough]]
+#else
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_FALLTHROUGH()
+#endif
 
-	// all non-argument macros should use this facility. See
-	// https://www.fluentcpp.com/2019/05/28/better-macros-better-flags/
-	#define GAIA_ROBIN_HOOD(x) GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_##x()
-
-	// mark unused members with this macro
-	#define GAIA_ROBIN_HOOD_UNUSED(identifier)
-
-	// bitness
-	#if SIZE_MAX == UINT32_MAX
-		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() 32
-	#elif SIZE_MAX == UINT64_MAX
-		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() 64
-	#else
-		#error Unsupported bitness
-	#endif
-
-	// exceptions
-	#if !defined(__cpp_exceptions) && !defined(__EXCEPTIONS) && !defined(_CPPUNWIND)
-		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_EXCEPTIONS() 0
-		#define GAIA_ROBIN_HOOD_STD_OUT_OF_RANGE void
-	#else
-		#include <stdexcept>
-		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_EXCEPTIONS() 1
-		#define GAIA_ROBIN_HOOD_STD_OUT_OF_RANGE std::out_of_range
-	#endif
-
-	// count leading/trailing bits
-	#if !defined(GAIA_ROBIN_HOOD_DISABLE_INTRINSICS)
-		#if GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() == 32
-			#define GAIA_ROBIN_HOOD_COUNT_TRAILING_ZEROES(x) GAIA_CLZ(x)
-			#define GAIA_ROBIN_HOOD_COUNT_LEADING_ZEROES(x) GAIA_CTZ(x)
-		#else
-			#define GAIA_ROBIN_HOOD_COUNT_TRAILING_ZEROES(x) GAIA_CLZ64(x)
-			#define GAIA_ROBIN_HOOD_COUNT_LEADING_ZEROES(x) GAIA_CTZ64(x)
-		#endif
-	#endif
-
-	// fallthrough
-	#ifndef __has_cpp_attribute // For backwards compatibility
-		#define __has_cpp_attribute(x) 0
-	#endif
-	#if __has_cpp_attribute(fallthrough)
-		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_FALLTHROUGH() [[fallthrough]]
-	#else
-		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_FALLTHROUGH()
-	#endif
-
-	// detect if native wchar_t type is availiable in MSVC
-	#ifdef _MSC_VER
-		#ifdef _NATIVE_WCHAR_T_DEFINED
-			#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 1
-		#else
-			#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 0
-		#endif
-	#else
+// detect if native wchar_t type is availiable in MSVC
+#ifdef _MSC_VER
+	#ifdef _NATIVE_WCHAR_T_DEFINED
 		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 1
+	#else
+		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 0
 	#endif
 #else
-	#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 1
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 1
 #endif
 
-	// detect if MSVC supports the pair(std::piecewise_construct_t,...) constructor being constexpr
-	#ifdef _MSC_VER
-		#if _MSC_VER <= 1900
-			#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 1
-		#else
-			#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 0
-		#endif
+// detect if MSVC supports the pair(std::piecewise_construct_t,...) constructor being constexpr
+#ifdef _MSC_VER
+	#if _MSC_VER <= 1900
+		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 1
 	#else
 		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 0
 	#endif
 #else
-	#define ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 0
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 0
 #endif
 
-	// workaround missing "is_trivially_copyable" in g++ < 5.0
-	// See https://stackoverflow.com/a/31798726/48181
-	#if GAIA_COMPILER_GCC && __GNUC__ < 5
-		#define GAIA_ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(...) __has_trivial_copy(__VA_ARGS__)
-	#else
-		#define GAIA_ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(...) std::is_trivially_copyable<__VA_ARGS__>::value
-	#endif
+// workaround missing "is_trivially_copyable" in g++ < 5.0
+// See https://stackoverflow.com/a/31798726/48181
+#if GAIA_COMPILER_GCC && __GNUC__ < 5
+	#define GAIA_ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(...) __has_trivial_copy(__VA_ARGS__)
+#else
+	#define GAIA_ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(...) std::is_trivially_copyable<__VA_ARGS__>::value
+#endif
 
 namespace gaia::robin_hood {
 
 	namespace detail {
 
-	// make sure we static_cast to the correct type for hash_int
-	#if GAIA_ROBIN_HOOD(BITNESS) == 64
+// make sure we static_cast to the correct type for hash_int
+#if GAIA_ROBIN_HOOD(BITNESS) == 64
 		using SizeT = uint64_t;
 #else
 		using SizeT = uint32_t;
@@ -17048,15 +17050,13 @@ namespace gaia::robin_hood {
 		// inlinings more difficult. Throws are also generally the slow path.
 		template <typename E, typename... Args>
 		[[noreturn]] GAIA_NOINLINE
-	#if GAIA_ROBIN_HOOD(HAS_EXCEPTIONS)
-				void
-				doThrow(Args&&... args) {
+#if GAIA_ROBIN_HOOD(HAS_EXCEPTIONS)
+				void doThrow(Args&&... args) {
 			// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
 			throw E(GAIA_FWD(args)...);
 		}
-	#else
-				void
-				doThrow(Args&&... GAIA_ROBIN_HOOD_UNUSED(args) /*unused*/) {
+#else
+				void doThrow(Args&&... GAIA_ROBIN_HOOD_UNUSED(args) /*unused*/) {
 			abort();
 		}
 #endif
@@ -17106,7 +17106,7 @@ namespace gaia::robin_hood {
 
 			BulkPoolAllocator&
 			// NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp)
-			operator=(const BulkPoolAllocator & GAIA_ROBIN_HOOD_UNUSED(o) /*unused*/) noexcept {
+			operator=(const BulkPoolAllocator& GAIA_ROBIN_HOOD_UNUSED(o) /*unused*/) noexcept {
 				// does not do anything
 				return *this;
 			}
@@ -17306,7 +17306,7 @@ namespace gaia::robin_hood {
 		template <typename... U1, typename... U2>
 		// MSVC 2015 produces error "C2476: ‘constexpr’ constructor does not initialize all members"
 		// if this constructor is constexpr
-	#if !GAIA_ROBIN_HOOD(BROKEN_CONSTEXPR)
+#if !GAIA_ROBIN_HOOD(BROKEN_CONSTEXPR)
 		constexpr
 #endif
 				pair(std::piecewise_construct_t /*unused*/, std::tuple<U1...> a, std::tuple<U2...> b) noexcept(noexcept(pair(
@@ -17454,7 +17454,7 @@ namespace gaia::robin_hood {
 		}
 	};
 
-	#ifdef GAIA_ROBIN_HOOD_STD_SMARTPOINTERS
+#ifdef GAIA_ROBIN_HOOD_STD_SMARTPOINTERS
 	template <typename T>
 	struct hash<std::unique_ptr<T>> {
 		size_t operator()(std::unique_ptr<T> const& ptr) const noexcept {
@@ -17488,13 +17488,13 @@ namespace gaia::robin_hood {
 		}
 	};
 
-	#define GAIA_ROBIN_HOOD_HASH_INT(T)                                                                                       \
-		template <>                                                                                                        \
-		struct hash<T> {                                                                                                   \
-			size_t operator()(T const& obj) const noexcept {                                                                 \
-				return hash_int(static_cast<uint64_t>(obj));                                                                   \
-			}                                                                                                                \
-		}
+#define GAIA_ROBIN_HOOD_HASH_INT(T)                                                                                         \
+	template <>                                                                                                          \
+	struct hash<T> {                                                                                                     \
+		size_t operator()(T const& obj) const noexcept {                                                                   \
+			return hash_int(static_cast<uint64_t>(obj));                                                                     \
+		}                                                                                                                  \
+	}
 
 #if defined(__GNUC__) && !defined(__clang__)
 	#pragma GCC diagnostic push
@@ -17507,9 +17507,9 @@ namespace gaia::robin_hood {
 	GAIA_ROBIN_HOOD_HASH_INT(unsigned char);
 	GAIA_ROBIN_HOOD_HASH_INT(char16_t);
 	GAIA_ROBIN_HOOD_HASH_INT(char32_t);
-	#if GAIA_ROBIN_HOOD(HAS_NATIVE_WCHART)
+#if GAIA_ROBIN_HOOD(HAS_NATIVE_WCHART)
 	GAIA_ROBIN_HOOD_HASH_INT(wchar_t);
-	#endif
+#endif
 	GAIA_ROBIN_HOOD_HASH_INT(short);
 	GAIA_ROBIN_HOOD_HASH_INT(unsigned short);
 	GAIA_ROBIN_HOOD_HASH_INT(int);
@@ -17518,9 +17518,9 @@ namespace gaia::robin_hood {
 	GAIA_ROBIN_HOOD_HASH_INT(long long);
 	GAIA_ROBIN_HOOD_HASH_INT(unsigned long);
 	GAIA_ROBIN_HOOD_HASH_INT(unsigned long long);
-	#if defined(__GNUC__) && !defined(__clang__)
-		#pragma GCC diagnostic pop
-	#endif
+#if defined(__GNUC__) && !defined(__clang__)
+	#pragma GCC diagnostic pop
+#endif
 	namespace detail {
 		template <typename, typename = void>
 		struct has_is_transparent: public std::false_type {};
@@ -17947,7 +17947,7 @@ namespace gaia::robin_hood {
 						mKeyVals += sizeof(size_t);
 						GAIA_MSVC_WARNING_POP()
 					}
-	#if defined(GAIA_ROBIN_HOOD_DISABLE_INTRINSICS)
+#if defined(GAIA_ROBIN_HOOD_DISABLE_INTRINSICS)
 					// we know for certain that within the next 8 bytes we'll find a non-zero one.
 					if GAIA_UNLIKELY (0U == detail::unaligned_load<uint32_t>(mInfo)) {
 						mInfo += 4;
@@ -17961,12 +17961,12 @@ namespace gaia::robin_hood {
 						mInfo += 1;
 						mKeyVals += 1;
 					}
-	#else
-		#if GAIA_LITTLE_ENDIAN
+#else
+	#if GAIA_LITTLE_ENDIAN
 					auto inc = GAIA_ROBIN_HOOD_COUNT_TRAILING_ZEROES(n) / 8;
-		#else
+	#else
 					auto inc = GAIA_ROBIN_HOOD_COUNT_LEADING_ZEROES(n) / 8;
-		#endif
+	#endif
 					mInfo += inc;
 					mKeyVals += inc;
 #endif
@@ -18906,7 +18906,7 @@ namespace gaia::robin_hood {
 
 			// calculation only allowed for 2^n values
 			GAIA_NODISCARD size_t calcNumBytesTotal(size_t numElements) const {
-	#if GAIA_ROBIN_HOOD(BITNESS) == 64
+#if GAIA_ROBIN_HOOD(BITNESS) == 64
 				return (numElements * sizeof(Node)) + calcNumBytesInfo(numElements);
 #else
 				// make sure we're doing 64bit operations, so we are at least safe against 32bit overflows.
@@ -18997,7 +18997,7 @@ namespace gaia::robin_hood {
 			}
 
 			[[noreturn]] GAIA_NOINLINE void throwOverflowError() const {
-	#if GAIA_ROBIN_HOOD(HAS_EXCEPTIONS)
+#if GAIA_ROBIN_HOOD(HAS_EXCEPTIONS)
 				throw std::overflow_error("robin_hood::map overflow");
 #else
 				abort();
@@ -61657,6 +61657,12 @@ namespace gaia {
 					if (!prepare_query(queryInfo))
 						return;
 
+					match_all_validated(queryInfo);
+				}
+
+			private:
+				//! Matches archetypes after the execution entry point has accepted the query.
+				void match_all_validated(QueryInfo& queryInfo) {
 					if (!queryInfo.has_filters() && m_groupIdSet == 0 && can_use_direct_entity_seed_eval(queryInfo)) {
 						if ((queryInfo.ctx().data.flags & QueryCtx::QueryFlags::Recompile) != 0)
 							queryInfo.recompile();
@@ -61693,12 +61699,22 @@ namespace gaia {
 					}
 				}
 
+			public:
 				//! Matches the query against a single archetype.
 				//! \param queryInfo Query info
 				//! \param archetype Archetype
 				//! \param targetEntities Optional target-entity filter
 				//! \return True if the archetype matches. False otherwise.
 				GAIA_NODISCARD bool match_one(QueryInfo& queryInfo, const Archetype& archetype, EntitySpan targetEntities) {
+					if (!prepare_query(queryInfo))
+						return false;
+					return match_one_validated(queryInfo, archetype, targetEntities);
+				}
+
+			private:
+				//! Matches one archetype after entry validation, including observer fallback matching.
+				GAIA_NODISCARD bool
+				match_one_validated(QueryInfo& queryInfo, const Archetype& archetype, EntitySpan targetEntities) {
 					if (!uses_query_cache_storage()) {
 						return queryInfo.ensure_matches_one_transient(archetype, targetEntities, m_varBindings, m_varBindingsMask);
 					}
@@ -61710,6 +61726,7 @@ namespace gaia {
 					return matched;
 				}
 
+			public:
 				//! Returns whether any supplied target entity matches the query on \a archetype.
 				//! \param queryInfo Query info
 				//! \param archetype Archetype
@@ -64928,11 +64945,6 @@ namespace gaia {
 					++TestQuerySelectorCalls;
 #endif
 					QueryPlan plan{};
-					if (!is_query_executable(queryInfo)) {
-						plan.mode = QueryPlanMode::Empty;
-						return plan;
-					}
-
 					const auto cacheRange = selected_query_cache_range(queryInfo);
 					plan.idxFrom = cacheRange.idxFrom;
 					plan.idxTo = cacheRange.idxTo;
@@ -65095,7 +65107,9 @@ namespace gaia {
 #endif
 					if constexpr (ExecType == QueryExecType::Default) {
 						auto& queryInfo = fetch();
-						match_all(queryInfo);
+						if (!prepare_query(queryInfo))
+							return;
+						match_all_validated(queryInfo);
 						const auto plan = prepare_query_plan(queryInfo, constraints);
 						if (plan.mode == QueryPlanMode::DirectDense) {
 							const bool hasGroups = (plan.flags & QueryPlanFlag_Grouped) != 0;
@@ -65185,7 +65199,7 @@ namespace gaia {
 					void operator()(Iter& it) const {
 						GAIA_PROF_SCOPE(query_func);
 						it.ctx(pSelf->ctx());
-						pSelf->each_iter_erased(it, pFunc, *pState, runDirect, runChunk);
+						pSelf->each_iter_erased_validated(pSelf->fetch(), it, pFunc, *pState, runDirect, runChunk);
 					}
 				};
 				//! \endcond
@@ -65198,7 +65212,9 @@ namespace gaia {
 				void each_runtime_erased(
 						QueryExecType execType, void* pFunc, void (*invoke)(void*, Iter&), Constraints constraints) {
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo))
+						return;
+					match_all_validated(queryInfo);
 					const auto plan = prepare_query_plan(queryInfo, constraints);
 					each_runtime_erased(queryInfo, plan, execType, pFunc, invoke, constraints);
 				}
@@ -65346,21 +65362,12 @@ namespace gaia {
 					return world_each_direct_term_entity_direct(world, term.id, &visitor, &Visitor::thunk);
 				}
 
-				//! Returns whether a prepared query may execute through any matching or iteration path.
-				//! \param queryInfo Prepared query information.
-				//! \return True when the query passes its cache-kind and term-capacity validation.
-				GAIA_NODISCARD bool is_query_executable(const QueryInfo& queryInfo) const {
-					return validate_kind(queryInfo.ctx()) == QueryKindRes::OK;
-				}
-
 				//! Detects queries that can skip archetype seeding and start directly from non-fragmenting term indices.
+				//! \pre The execution entry point has accepted queryInfo through prepare_query().
 				GAIA_NODISCARD bool can_use_direct_entity_seed_eval(const QueryInfo& queryInfo) const {
 #if GAIA_ECS_TEST_HOOKS
 					++TestQuerySelectorCalls;
 #endif
-					if (!is_query_executable(queryInfo))
-						return false;
-
 					if (!queryInfo.can_direct_entity_seed_eval_shape())
 						return false;
 
@@ -65378,11 +65385,12 @@ namespace gaia {
 				}
 
 				//! Detects queries whose terms can be evaluated directly against concrete target entities.
+				//! \pre The execution entry point has accepted queryInfo through prepare_query().
 				GAIA_NODISCARD bool can_use_direct_target_eval(const QueryInfo& queryInfo) const {
 #if GAIA_ECS_TEST_HOOKS
 					++TestQuerySelectorCalls;
 #endif
-					return is_query_executable(queryInfo) && queryInfo.can_direct_target_eval();
+					return queryInfo.can_direct_target_eval();
 				}
 
 				//! Detects the special direct OR/NOT shape that can be answered from a union of direct term entity sets.
@@ -66371,7 +66379,7 @@ namespace gaia {
 						return false;
 					}
 
-					if (!match_one(queryInfo, archetype, targetEntities))
+					if (!match_one_validated(queryInfo, archetype, targetEntities))
 						return false;
 
 					if (!queryInfo.has_entity_filter_terms()) {
@@ -67711,7 +67719,11 @@ namespace gaia {
 				template <typename Container>
 				void groups(Container& out, bool sortGroups) {
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo)) {
+						out.clear();
+						return;
+					}
+					match_all_validated(queryInfo);
 					queryInfo.group_ids(out, sortGroups);
 				}
 
@@ -67854,6 +67866,18 @@ namespace gaia {
 				template <typename Func>
 				void each_iter(Iter& it, Func func);
 
+			private:
+				//! Executes one chunk for a query already accepted at its outer execution entry.
+				template <typename Func>
+				void each_iter_validated(QueryInfo& queryInfo, Iter& it, Func func);
+
+				//! Executes one erased chunk for a query already accepted at its outer execution entry.
+				void each_iter_erased_validated(
+						QueryInfo& queryInfo, Iter& it, void* pFunc, const TypedQueryExecState& state,
+						void (*runDirectFastChunk)(QueryImpl&, Iter&, void*, const TypedQueryExecState&),
+						void (*runMappedChunk)(QueryImpl&, const QueryInfo&, Iter&, void*, const TypedQueryExecState&));
+
+			public:
 				//! \cond INTERNAL
 				void each_iter_erased(
 						QueryExecType execType, void* pFunc, const TypedQueryExecState& state,
@@ -67879,7 +67903,9 @@ namespace gaia {
 					const QueryExecScope execScope(m_execTracker);
 #endif
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo))
+						return;
+					match_all_validated(queryInfo);
 					run_query_on_archetypes<QueryExecType::Default>(
 							queryInfo,
 							[&](Iter& it) {
@@ -67907,11 +67933,13 @@ namespace gaia {
 					const QueryExecScope execScope(m_execTracker);
 #endif
 					auto& queryInfo = fetch();
+					if (!prepare_query(queryInfo))
+						return true;
 					if (!queryInfo.has_filters() && m_groupIdSet == 0 && can_use_direct_entity_seed_eval(queryInfo)) {
 						return empty_inter<false>(queryInfo, constraints);
 					}
 
-					match_all(queryInfo);
+					match_all_validated(queryInfo);
 
 					const bool hasFilters = queryInfo.has_filters();
 					if (hasFilters) {
@@ -67934,16 +67962,25 @@ namespace gaia {
 					const QueryExecScope execScope(m_execTracker);
 #endif
 					auto& queryInfo = fetch();
+					if (!prepare_query(queryInfo))
+						return 0;
+					return count_validated(queryInfo, constraints);
+				}
+
+			private:
+				//! Counts an accepted query without repeating entry validation for arr().
+				uint32_t count_validated(QueryInfo& queryInfo, Constraints constraints) {
 					if (!queryInfo.has_filters() && m_groupIdSet == 0 && can_use_direct_entity_seed_eval(queryInfo)) {
 						return count_inter<false>(queryInfo, constraints);
 					}
 
-					match_all(queryInfo);
+					match_all_validated(queryInfo);
 
 					const bool hasFilters = queryInfo.has_filters();
 					return hasFilters ? count_inter<true>(queryInfo, constraints) : count_inter<false>(queryInfo, constraints);
 				}
 
+			public:
 				//! Iterates matching entities through a non-template erased callback.
 				//! \param pCtx User callback context.
 				//! \param func Callback invoked for each matching entity.
@@ -67953,7 +67990,9 @@ namespace gaia {
 					const QueryExecScope execScope(m_execTracker);
 #endif
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo))
+						return;
+					match_all_validated(queryInfo);
 					if (!frozen(*m_storage.world()))
 						::gaia::ecs::update_version(*m_worldVersion);
 
@@ -68053,7 +68092,9 @@ namespace gaia {
 					const QueryExecScope execScope(m_execTracker);
 #endif
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo))
+						return;
+					match_all_validated(queryInfo);
 					if (!frozen(*m_storage.world()))
 						::gaia::ecs::update_version(*m_worldVersion);
 
@@ -68513,7 +68554,9 @@ namespace gaia {
 					const QueryExecScope execScope(m_execTracker);
 #endif
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo))
+						return;
+					match_all_validated(queryInfo);
 					const auto ordered = ordered_entities_walk(queryInfo, relation, order, constraints);
 
 					if constexpr (std::is_invocable_v<Func, Iter&>) {
@@ -68546,7 +68589,9 @@ namespace gaia {
 				void diag() {
 					// Make sure matching happened
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo))
+						return;
+					match_all_validated(queryInfo);
 					if (uses_shared_cache_layer())
 						GAIA_LOG_N("BEG DIAG Query %u.%u [S]", id(), gen());
 					else if (uses_query_cache_storage())
@@ -68999,7 +69044,9 @@ namespace gaia {
 			template <typename Func>
 			inline QueryImpl::QueryPlan QueryImpl::test_typed_plan(Func func) {
 				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				if (!prepare_query(queryInfo))
+					return QueryPlan{QueryPlanMode::Empty};
+				match_all_validated(queryInfo);
 
 				using InputArgs = decltype(core::func_args(&Func::operator()));
 	#if GAIA_ASSERT_ENABLED
@@ -69015,7 +69062,9 @@ namespace gaia {
 
 			inline QueryImpl::QueryPlan QueryImpl::test_iter_plan(Constraints constraints) {
 				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				if (!prepare_query(queryInfo))
+					return QueryPlan{QueryPlanMode::Empty};
+				match_all_validated(queryInfo);
 				return prepare_query_plan(queryInfo, constraints);
 			}
 #endif
@@ -70495,7 +70544,9 @@ namespace gaia {
 				const QueryExecScope execScope(m_execTracker);
 #endif
 				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				if (!prepare_query(queryInfo))
+					return;
+				match_all_validated(queryInfo);
 				const auto plan = prepare_query_plan(queryInfo, state);
 				if (execType == QueryExecType::Default && ops.runSparsePlan != nullptr &&
 						(plan.mode == QueryPlanMode::SparseDense || plan.mode == QueryPlanMode::EntitySeed)) {
@@ -70530,7 +70581,9 @@ namespace gaia {
 				const QueryExecScope execScope(m_execTracker);
 #endif
 				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				if (!prepare_query(queryInfo))
+					return;
+				match_all_validated(queryInfo);
 
 				switch (execType) {
 					case QueryExecType::Parallel:
@@ -70581,7 +70634,9 @@ namespace gaia {
 				const QueryExecScope execScope(m_execTracker);
 #endif
 				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				if (!prepare_query(queryInfo))
+					return;
+				match_all_validated(queryInfo);
 				const auto plan = prepare_query_plan(queryInfo, state);
 
 				switch (execType) {
@@ -70824,6 +70879,14 @@ namespace gaia {
 #if GAIA_ASSERT_ENABLED
 				const QueryExecScope execScope(m_execTracker);
 #endif
+				auto& queryInfo = fetch();
+				// A rejected query prepares no work in any mode.
+				if (!prepare_query(queryInfo)) {
+					if (status != nullptr)
+						*status = QueryJobStatus::Empty;
+					return {};
+				}
+
 				if (status != nullptr)
 					*status = QueryJobStatus::InvalidMode;
 				if (execType != QueryExecType::Default && execType != QueryExecType::Parallel &&
@@ -70840,8 +70903,7 @@ namespace gaia {
 				if (execType == QueryExecType::Default ? scheduler.add == nullptr : scheduler.add_par == nullptr)
 					return {};
 
-				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				match_all_validated(queryInfo);
 				sync_uncached_caches(queryInfo);
 				const auto plan = prepare_query_plan(queryInfo, Constraints::EnabledOnly);
 
@@ -70990,8 +71052,15 @@ namespace gaia {
 
 			template <typename Func>
 			inline void QueryImpl::each_iter(Iter& it, Func func) {
-				using InputArgs = decltype(core::func_args(&Func::operator()));
 				auto& queryInfo = fetch();
+				if (!prepare_query(queryInfo))
+					return;
+				each_iter_validated(queryInfo, it, func);
+			}
+
+			template <typename Func>
+			inline void QueryImpl::each_iter_validated(QueryInfo& queryInfo, Iter& it, Func func) {
+				using InputArgs = decltype(core::func_args(&Func::operator()));
 
 #if GAIA_ASSERT_ENABLED
 				GAIA_ASSERT(typed_query_args_match_query(queryInfo, InputArgs{}));
@@ -71008,6 +71077,15 @@ namespace gaia {
 					void (*runDirectFastChunk)(QueryImpl&, Iter&, void*, const TypedQueryExecState&),
 					void (*runMappedChunk)(QueryImpl&, const QueryInfo&, Iter&, void*, const TypedQueryExecState&)) {
 				auto& queryInfo = fetch();
+				if (!prepare_query(queryInfo))
+					return;
+				each_iter_erased_validated(queryInfo, it, pFunc, state, runDirectFastChunk, runMappedChunk);
+			}
+
+			inline void QueryImpl::each_iter_erased_validated(
+					QueryInfo& queryInfo, Iter& it, void* pFunc, const TypedQueryExecState& state,
+					void (*runDirectFastChunk)(QueryImpl&, Iter&, void*, const TypedQueryExecState&),
+					void (*runMappedChunk)(QueryImpl&, const QueryInfo&, Iter&, void*, const TypedQueryExecState&)) {
 				it.ctx(m_ctx);
 				it.set_query_access(&queryInfo.ctx().data);
 				if (state.canUseDirectChunkEval) {
@@ -71138,7 +71216,9 @@ namespace gaia {
 				const QueryExecScope execScope(m_execTracker);
 #endif
 				auto& queryInfo = fetch();
-				match_all(queryInfo);
+				if (!prepare_query(queryInfo))
+					return;
+				match_all_validated(queryInfo);
 				const auto ordered = ordered_entities_walk(queryInfo, relation, order, constraints);
 
 				using InputArgs = decltype(core::func_args(&Func::operator()));
@@ -71310,13 +71390,15 @@ namespace gaia {
 				const QueryExecScope execScope(m_execTracker);
 #endif
 				auto& queryInfo = fetch();
+				if (!prepare_query(queryInfo))
+					return;
 #if GAIA_ASSERT_ENABLED
 				GAIA_ASSERT(
 						ChunkIterImpl::allows_term_access(
 								queryInfo.ctx().data, typed_query_arg_meta<typename Container::value_type>(*queryInfo.world()).termId,
 								false));
 #endif
-				match_all(queryInfo);
+				match_all_validated(queryInfo);
 
 				const bool hasFilters = queryInfo.has_filters();
 				if (hasFilters) {

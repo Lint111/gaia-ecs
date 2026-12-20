@@ -1414,6 +1414,12 @@ namespace gaia {
 					if (!prepare_query(queryInfo))
 						return;
 
+					match_all_validated(queryInfo);
+				}
+
+			private:
+				//! Matches archetypes after the execution entry point has accepted the query.
+				void match_all_validated(QueryInfo& queryInfo) {
 					if (!queryInfo.has_filters() && m_groupIdSet == 0 && can_use_direct_entity_seed_eval(queryInfo)) {
 						if ((queryInfo.ctx().data.flags & QueryCtx::QueryFlags::Recompile) != 0)
 							queryInfo.recompile();
@@ -1450,12 +1456,22 @@ namespace gaia {
 					}
 				}
 
+			public:
 				//! Matches the query against a single archetype.
 				//! \param queryInfo Query info
 				//! \param archetype Archetype
 				//! \param targetEntities Optional target-entity filter
 				//! \return True if the archetype matches. False otherwise.
 				GAIA_NODISCARD bool match_one(QueryInfo& queryInfo, const Archetype& archetype, EntitySpan targetEntities) {
+					if (!prepare_query(queryInfo))
+						return false;
+					return match_one_validated(queryInfo, archetype, targetEntities);
+				}
+
+			private:
+				//! Matches one archetype after entry validation, including observer fallback matching.
+				GAIA_NODISCARD bool
+				match_one_validated(QueryInfo& queryInfo, const Archetype& archetype, EntitySpan targetEntities) {
 					if (!uses_query_cache_storage()) {
 						return queryInfo.ensure_matches_one_transient(archetype, targetEntities, m_varBindings, m_varBindingsMask);
 					}
@@ -1467,6 +1483,7 @@ namespace gaia {
 					return matched;
 				}
 
+			public:
 				//! Returns whether any supplied target entity matches the query on \a archetype.
 				//! \param queryInfo Query info
 				//! \param archetype Archetype
@@ -4685,11 +4702,6 @@ namespace gaia {
 					++TestQuerySelectorCalls;
 #endif
 					QueryPlan plan{};
-					if (!is_query_executable(queryInfo)) {
-						plan.mode = QueryPlanMode::Empty;
-						return plan;
-					}
-
 					const auto cacheRange = selected_query_cache_range(queryInfo);
 					plan.idxFrom = cacheRange.idxFrom;
 					plan.idxTo = cacheRange.idxTo;
@@ -4852,7 +4864,9 @@ namespace gaia {
 #endif
 					if constexpr (ExecType == QueryExecType::Default) {
 						auto& queryInfo = fetch();
-						match_all(queryInfo);
+						if (!prepare_query(queryInfo))
+							return;
+						match_all_validated(queryInfo);
 						const auto plan = prepare_query_plan(queryInfo, constraints);
 						if (plan.mode == QueryPlanMode::DirectDense) {
 							const bool hasGroups = (plan.flags & QueryPlanFlag_Grouped) != 0;
@@ -4942,7 +4956,7 @@ namespace gaia {
 					void operator()(Iter& it) const {
 						GAIA_PROF_SCOPE(query_func);
 						it.ctx(pSelf->ctx());
-						pSelf->each_iter_erased(it, pFunc, *pState, runDirect, runChunk);
+						pSelf->each_iter_erased_validated(pSelf->fetch(), it, pFunc, *pState, runDirect, runChunk);
 					}
 				};
 				//! \endcond
@@ -4955,7 +4969,9 @@ namespace gaia {
 				void each_runtime_erased(
 						QueryExecType execType, void* pFunc, void (*invoke)(void*, Iter&), Constraints constraints) {
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo))
+						return;
+					match_all_validated(queryInfo);
 					const auto plan = prepare_query_plan(queryInfo, constraints);
 					each_runtime_erased(queryInfo, plan, execType, pFunc, invoke, constraints);
 				}
@@ -5103,21 +5119,12 @@ namespace gaia {
 					return world_each_direct_term_entity_direct(world, term.id, &visitor, &Visitor::thunk);
 				}
 
-				//! Returns whether a prepared query may execute through any matching or iteration path.
-				//! \param queryInfo Prepared query information.
-				//! \return True when the query passes its cache-kind and term-capacity validation.
-				GAIA_NODISCARD bool is_query_executable(const QueryInfo& queryInfo) const {
-					return validate_kind(queryInfo.ctx()) == QueryKindRes::OK;
-				}
-
 				//! Detects queries that can skip archetype seeding and start directly from non-fragmenting term indices.
+				//! \pre The execution entry point has accepted queryInfo through prepare_query().
 				GAIA_NODISCARD bool can_use_direct_entity_seed_eval(const QueryInfo& queryInfo) const {
 #if GAIA_ECS_TEST_HOOKS
 					++TestQuerySelectorCalls;
 #endif
-					if (!is_query_executable(queryInfo))
-						return false;
-
 					if (!queryInfo.can_direct_entity_seed_eval_shape())
 						return false;
 
@@ -5135,11 +5142,12 @@ namespace gaia {
 				}
 
 				//! Detects queries whose terms can be evaluated directly against concrete target entities.
+				//! \pre The execution entry point has accepted queryInfo through prepare_query().
 				GAIA_NODISCARD bool can_use_direct_target_eval(const QueryInfo& queryInfo) const {
 #if GAIA_ECS_TEST_HOOKS
 					++TestQuerySelectorCalls;
 #endif
-					return is_query_executable(queryInfo) && queryInfo.can_direct_target_eval();
+					return queryInfo.can_direct_target_eval();
 				}
 
 				//! Detects the special direct OR/NOT shape that can be answered from a union of direct term entity sets.
@@ -6128,7 +6136,7 @@ namespace gaia {
 						return false;
 					}
 
-					if (!match_one(queryInfo, archetype, targetEntities))
+					if (!match_one_validated(queryInfo, archetype, targetEntities))
 						return false;
 
 					if (!queryInfo.has_entity_filter_terms()) {
@@ -7468,7 +7476,11 @@ namespace gaia {
 				template <typename Container>
 				void groups(Container& out, bool sortGroups) {
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo)) {
+						out.clear();
+						return;
+					}
+					match_all_validated(queryInfo);
 					queryInfo.group_ids(out, sortGroups);
 				}
 
@@ -7611,6 +7623,18 @@ namespace gaia {
 				template <typename Func>
 				void each_iter(Iter& it, Func func);
 
+			private:
+				//! Executes one chunk for a query already accepted at its outer execution entry.
+				template <typename Func>
+				void each_iter_validated(QueryInfo& queryInfo, Iter& it, Func func);
+
+				//! Executes one erased chunk for a query already accepted at its outer execution entry.
+				void each_iter_erased_validated(
+						QueryInfo& queryInfo, Iter& it, void* pFunc, const TypedQueryExecState& state,
+						void (*runDirectFastChunk)(QueryImpl&, Iter&, void*, const TypedQueryExecState&),
+						void (*runMappedChunk)(QueryImpl&, const QueryInfo&, Iter&, void*, const TypedQueryExecState&));
+
+			public:
 				//! \cond INTERNAL
 				void each_iter_erased(
 						QueryExecType execType, void* pFunc, const TypedQueryExecState& state,
@@ -7636,7 +7660,9 @@ namespace gaia {
 					const QueryExecScope execScope(m_execTracker);
 #endif
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo))
+						return;
+					match_all_validated(queryInfo);
 					run_query_on_archetypes<QueryExecType::Default>(
 							queryInfo,
 							[&](Iter& it) {
@@ -7664,11 +7690,13 @@ namespace gaia {
 					const QueryExecScope execScope(m_execTracker);
 #endif
 					auto& queryInfo = fetch();
+					if (!prepare_query(queryInfo))
+						return true;
 					if (!queryInfo.has_filters() && m_groupIdSet == 0 && can_use_direct_entity_seed_eval(queryInfo)) {
 						return empty_inter<false>(queryInfo, constraints);
 					}
 
-					match_all(queryInfo);
+					match_all_validated(queryInfo);
 
 					const bool hasFilters = queryInfo.has_filters();
 					if (hasFilters) {
@@ -7691,16 +7719,25 @@ namespace gaia {
 					const QueryExecScope execScope(m_execTracker);
 #endif
 					auto& queryInfo = fetch();
+					if (!prepare_query(queryInfo))
+						return 0;
+					return count_validated(queryInfo, constraints);
+				}
+
+			private:
+				//! Counts an accepted query without repeating entry validation for arr().
+				uint32_t count_validated(QueryInfo& queryInfo, Constraints constraints) {
 					if (!queryInfo.has_filters() && m_groupIdSet == 0 && can_use_direct_entity_seed_eval(queryInfo)) {
 						return count_inter<false>(queryInfo, constraints);
 					}
 
-					match_all(queryInfo);
+					match_all_validated(queryInfo);
 
 					const bool hasFilters = queryInfo.has_filters();
 					return hasFilters ? count_inter<true>(queryInfo, constraints) : count_inter<false>(queryInfo, constraints);
 				}
 
+			public:
 				//! Iterates matching entities through a non-template erased callback.
 				//! \param pCtx User callback context.
 				//! \param func Callback invoked for each matching entity.
@@ -7710,7 +7747,9 @@ namespace gaia {
 					const QueryExecScope execScope(m_execTracker);
 #endif
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo))
+						return;
+					match_all_validated(queryInfo);
 					if (!frozen(*m_storage.world()))
 						::gaia::ecs::update_version(*m_worldVersion);
 
@@ -7810,7 +7849,9 @@ namespace gaia {
 					const QueryExecScope execScope(m_execTracker);
 #endif
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo))
+						return;
+					match_all_validated(queryInfo);
 					if (!frozen(*m_storage.world()))
 						::gaia::ecs::update_version(*m_worldVersion);
 
@@ -8270,7 +8311,9 @@ namespace gaia {
 					const QueryExecScope execScope(m_execTracker);
 #endif
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo))
+						return;
+					match_all_validated(queryInfo);
 					const auto ordered = ordered_entities_walk(queryInfo, relation, order, constraints);
 
 					if constexpr (std::is_invocable_v<Func, Iter&>) {
@@ -8303,7 +8346,9 @@ namespace gaia {
 				void diag() {
 					// Make sure matching happened
 					auto& queryInfo = fetch();
-					match_all(queryInfo);
+					if (!prepare_query(queryInfo))
+						return;
+					match_all_validated(queryInfo);
 					if (uses_shared_cache_layer())
 						GAIA_LOG_N("BEG DIAG Query %u.%u [S]", id(), gen());
 					else if (uses_query_cache_storage())

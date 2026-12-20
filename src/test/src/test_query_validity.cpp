@@ -63,6 +63,15 @@ TEST_CASE("Query - validity funnel precedes every selector") {
 					job.submit();
 					job.wait();
 				});
+				rejects_at_entry([&]() {
+					auto job = query.job(typed, mode);
+					job.submit();
+					job.wait();
+				});
+				ecs::TypedQueryExecState state{};
+				ecs::Query::TypedQueryErasedOps ops{};
+				rejects_at_entry([&]() { query.each_typed_erased(mode, &visited, state, ops); });
+				rejects_at_entry([&]() { query.each_iter_erased(mode, &visited, state, nullptr, nullptr); });
 			}
 			rejects_at_entry([&]() {
 				query.each_entity_enabled(&visited, [](void* ctx, ecs::Entity) { ++*static_cast<uint32_t*>(ctx); });
@@ -81,6 +90,20 @@ TEST_CASE("Query - validity funnel precedes every selector") {
 			const auto& ec = ecs::fetch(wld, entity);
 			rejects_at_entry([&]() { CHECK_FALSE(query.matches_any(info, *ec.pArchetype, {&entity, 1})); });
 			rejects_at_entry([&]() { CHECK_FALSE(query.match_one(info, *ec.pArchetype, {&entity, 1})); });
+			rejects_at_entry([&]() { query.match_all(info); });
+			CHECK(info.cache_archetype_view().empty());
+			rejects_at_entry([&]() { query.diag(); });
+			rejects_at_entry([&]() {
+				CHECK(query.test_iter_plan().mode == ecs::Query::QueryPlanMode::Empty);
+			});
+			rejects_at_entry([&]() {
+				CHECK(query.test_typed_plan(typed).mode == ecs::Query::QueryPlanMode::Empty);
+			});
+			control.each([&](ecs::Iter& it) {
+				rejects_at_entry([&]() { query.each_iter(it, typed); });
+				ecs::TypedQueryExecState state{};
+				rejects_at_entry([&]() { query.each_iter_erased(it, &visited, state, nullptr, nullptr); });
+			});
 			CHECK(visited == 0);
 		}
 	}
