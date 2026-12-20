@@ -155,6 +155,14 @@ if(TARGET single_header)
 	add_dependencies(${PROJ_NAME_ROBIN_HOOD_HAS_HASH_SINGLE_HEADER} single_header)
 endif()
 
+# Two robin_hood copies in one binary: Gaia's bundled one and a stand-in third-party copy with the
+# upstream include guard/namespace but a different Table layout (see src/robin_hood_odr).
+# Before Gaia isolated its copy this crashed/misbehaved (ODR clash, as seen with RmlUi's bundled robin_hood).
+set(PROJ_NAME_ROBIN_HOOD_ODR "gaia_test_robin_hood_odr")
+add_executable(${PROJ_NAME_ROBIN_HOOD_ODR} src/robin_hood_odr/tu_gaia.cpp src/robin_hood_odr/tu_other.cpp)
+target_link_libraries(${PROJ_NAME_ROBIN_HOOD_ODR} PRIVATE Threads::Threads)
+target_include_directories(${PROJ_NAME_ROBIN_HOOD_ODR} PRIVATE ${PROJECT_SOURCE_DIR}/include)
+
 add_test(NAME ${PROJ_NAME} COMMAND $<TARGET_FILE:${PROJ_NAME}>)
 add_test(
 	NAME ${PROJ_NAME_NO_AUTOREG}
@@ -275,6 +283,7 @@ add_test(NAME ${PROJ_NAME_FUTEX_TU} COMMAND $<TARGET_FILE:${PROJ_NAME_FUTEX_TU}>
 set_tests_properties(${PROJ_NAME_FUTEX_TU} PROPERTIES TIMEOUT 30)
 
 add_test(NAME ${PROJ_NAME_ROBIN_HOOD_HAS_HASH} COMMAND $<TARGET_FILE:${PROJ_NAME_ROBIN_HOOD_HAS_HASH}>)
+add_test(NAME ${PROJ_NAME_ROBIN_HOOD_ODR} COMMAND $<TARGET_FILE:${PROJ_NAME_ROBIN_HOOD_ODR}>)
 add_test(
 	NAME ${PROJ_NAME_ROBIN_HOOD_HAS_HASH_SINGLE_HEADER}
 	COMMAND $<TARGET_FILE:${PROJ_NAME_ROBIN_HOOD_HAS_HASH_SINGLE_HEADER}>)
