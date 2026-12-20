@@ -287,3 +287,13 @@ add_test(NAME ${PROJ_NAME_ROBIN_HOOD_ODR} COMMAND $<TARGET_FILE:${PROJ_NAME_ROBI
 add_test(
 	NAME ${PROJ_NAME_ROBIN_HOOD_HAS_HASH_SINGLE_HEADER}
 	COMMAND $<TARGET_FILE:${PROJ_NAME_ROBIN_HOOD_HAS_HASH_SINGLE_HEADER}>)
+
+# Fail-closed execution is tested without assertion aborts in both build configurations.
+foreach(header_dir IN ITEMS include single_include)
+	set(validity_target gaia_test_query_validity_${header_dir})
+	add_executable(${validity_target} src/test_query_validity.cpp)
+	target_include_directories(${validity_target} PRIVATE ${PROJECT_SOURCE_DIR}/${header_dir})
+	target_link_libraries(${validity_target} PRIVATE Threads::Threads doctest::doctest)
+	target_compile_definitions(${validity_target} PRIVATE GAIA_ECS_TEST_HOOKS=1)
+	add_test(NAME ${validity_target} COMMAND ${validity_target})
+endforeach()

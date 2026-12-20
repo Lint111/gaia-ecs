@@ -1043,6 +1043,9 @@ namespace gaia {
 			//! \return Query execution plan shared by typed and public iterator adapters.
 			inline QueryImpl::QueryPlan
 			QueryImpl::prepare_query_plan(const QueryInfo& queryInfo, const TypedQueryExecState& state) const {
+#if GAIA_ECS_TEST_HOOKS
+				++TestQuerySelectorCalls;
+#endif
 				QueryPlan plan{};
 				plan.payloadKind = exec_payload_kind(queryInfo, Constraints::EnabledOnly);
 

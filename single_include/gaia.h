@@ -61558,6 +61558,12 @@ namespace gaia {
 				//! Suppresses assertions when an invalid cache-kind combination is queried for diagnostics.
 				static inline bool SilenceInvalidCacheKindAssertions = false;
 
+#if GAIA_ECS_TEST_HOOKS
+				//! Per-thread entry/selector counters for validity-funnel regression tests.
+				static inline thread_local uint32_t TestPrepareQueryCalls = 0;
+				static inline thread_local uint32_t TestQuerySelectorCalls = 0;
+#endif
+
 				//! Fetches the QueryInfo object.
 				//! Creates or refreshes the backing QueryInfo if needed.
 				//! \return QueryInfo object.
@@ -61633,6 +61639,9 @@ namespace gaia {
 				//! \param queryInfo Query info
 				//! \return True when the query is executable. False when validation rejected it.
 				GAIA_NODISCARD bool prepare_query(QueryInfo& queryInfo) const {
+#if GAIA_ECS_TEST_HOOKS
+					++TestPrepareQueryCalls;
+#endif
 					const auto kindError = validate_kind(queryInfo.ctx());
 					if (kindError == QueryKindRes::OK)
 						return true;
@@ -64915,6 +64924,9 @@ namespace gaia {
 				//! \param constraints Entity-row subset exposed to the callback.
 				//! \return Query execution plan shared by typed and public iterator adapters.
 				GAIA_NODISCARD QueryPlan prepare_query_plan(const QueryInfo& queryInfo, Constraints constraints) const {
+#if GAIA_ECS_TEST_HOOKS
+					++TestQuerySelectorCalls;
+#endif
 					QueryPlan plan{};
 					if (!is_query_executable(queryInfo)) {
 						plan.mode = QueryPlanMode::Empty;
@@ -65343,6 +65355,9 @@ namespace gaia {
 
 				//! Detects queries that can skip archetype seeding and start directly from non-fragmenting term indices.
 				GAIA_NODISCARD bool can_use_direct_entity_seed_eval(const QueryInfo& queryInfo) const {
+#if GAIA_ECS_TEST_HOOKS
+					++TestQuerySelectorCalls;
+#endif
 					if (!is_query_executable(queryInfo))
 						return false;
 
@@ -65364,6 +65379,9 @@ namespace gaia {
 
 				//! Detects queries whose terms can be evaluated directly against concrete target entities.
 				GAIA_NODISCARD bool can_use_direct_target_eval(const QueryInfo& queryInfo) const {
+#if GAIA_ECS_TEST_HOOKS
+					++TestQuerySelectorCalls;
+#endif
 					return is_query_executable(queryInfo) && queryInfo.can_direct_target_eval();
 				}
 
@@ -69955,6 +69973,9 @@ namespace gaia {
 			//! \return Query execution plan shared by typed and public iterator adapters.
 			inline QueryImpl::QueryPlan
 			QueryImpl::prepare_query_plan(const QueryInfo& queryInfo, const TypedQueryExecState& state) const {
+#if GAIA_ECS_TEST_HOOKS
+				++TestQuerySelectorCalls;
+#endif
 				QueryPlan plan{};
 				plan.payloadKind = exec_payload_kind(queryInfo, Constraints::EnabledOnly);
 
