@@ -969,6 +969,8 @@ namespace gaia {
 				HasMatchTerms = 0x200,
 				//! At least one query term is a relationship pair.
 				HasPairTerms = 0x400,
+				//! More than MAX_ITEMS_IN_QUERY terms were requested. The query is invalid: it matches nothing.
+				TooManyTerms = 0x800,
 			};
 
 			//! Strategy used to maintain cached archetype matches.
@@ -1593,6 +1595,8 @@ namespace gaia {
 						return false;
 					if (cacheSrcTrav != other.cacheSrcTrav)
 						return false;
+					if ((flags & QueryFlags::TooManyTerms) != (other.flags & QueryFlags::TooManyTerms))
+						return false;
 					if (!lookup_keys_equal(other))
 						return false;
 					if (!sort_payload_equal(other))
@@ -1614,6 +1618,9 @@ namespace gaia {
 				//! \return Combined lookup, optional sorting, and grouping identity hash.
 				GAIA_NODISCARD QueryLookupHash::Type hash_identity_payload() const {
 					QueryLookupHash::Type hash = hash_lookup_key_payload();
+					// An over-limit query must never share a cache entry with the valid query on its first terms.
+					if ((flags & QueryFlags::TooManyTerms) != 0)
+						hash = core::hash_combine(hash, (QueryLookupHash::Type)QueryFlags::TooManyTerms);
 					if (has_sort_payload())
 						hash = core::hash_combine(hash, hash_sort_payload());
 					return core::hash_combine(hash, hash_grouping_payload());

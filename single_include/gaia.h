@@ -46087,6 +46087,8 @@ namespace gaia {
 				HasMatchTerms = 0x200,
 				//! At least one query term is a relationship pair.
 				HasPairTerms = 0x400,
+				//! More than MAX_ITEMS_IN_QUERY terms were requested. The query is invalid: it matches nothing.
+				TooManyTerms = 0x800,
 			};
 
 			//! Strategy used to maintain cached archetype matches.
@@ -46711,6 +46713,8 @@ namespace gaia {
 						return false;
 					if (cacheSrcTrav != other.cacheSrcTrav)
 						return false;
+					if ((flags & QueryFlags::TooManyTerms) != (other.flags & QueryFlags::TooManyTerms))
+						return false;
 					if (!lookup_keys_equal(other))
 						return false;
 					if (!sort_payload_equal(other))
@@ -46732,6 +46736,9 @@ namespace gaia {
 				//! \return Combined lookup, optional sorting, and grouping identity hash.
 				GAIA_NODISCARD QueryLookupHash::Type hash_identity_payload() const {
 					QueryLookupHash::Type hash = hash_lookup_key_payload();
+					// An over-limit query must never share a cache entry with the valid query on its first terms.
+					if ((flags & QueryFlags::TooManyTerms) != 0)
+						hash = core::hash_combine(hash, (QueryLookupHash::Type)QueryFlags::TooManyTerms);
 					if (has_sort_payload())
 						hash = core::hash_combine(hash, hash_sort_payload());
 					return core::hash_combine(hash, hash_grouping_payload());
@@ -60353,7 +60360,10 @@ namespace gaia {
 			//! QueryCacheKind::All requires a fully immediate structural cache, but the query shape does not allow it.
 			AllNotIm,
 			//! QueryCacheKind::All rejected an explicit traversed-source snapshot opt-in.
-			AllSrcTrav
+			AllSrcTrav,
+			//! More than MAX_ITEMS_IN_QUERY terms were requested. The query is invalid in every build configuration:
+			//! it matches nothing and never runs partially.
+			TooManyTerms
 		};
 
 		//! Entity traversal order for Query::order_by(Entity, TravOrder).
@@ -60405,20 +60415,23 @@ namespace gaia {
 				void exec(QueryCtx& ctx) const {
 					auto& ctxData = ctx.data;
 
+					// There's a limit to the amount of query items which we can store. The check is active in every
+					// build configuration: past the limit the fixed-size term storage would be overrun.
+					// The query is rejected as a whole (fail closed): it is flagged TooManyTerms, validate_kind()
+					// reports QueryKindRes::TooManyTerms and it matches nothing. It never runs on a partial term set.
+					if (ctxData.idsCnt >= MAX_ITEMS_IN_QUERY) {
+						ctxData.flags |= QueryCtx::QueryFlags::TooManyTerms;
+						GAIA_ASSERT2(false, "Trying to create a query with too many components!");
+						GAIA_LOG_E(
+								"Query rejected: term %u would exceed the limit of %u terms (term %u.%u), the query is invalid and matches nothing!",
+								(uint32_t)ctxData.idsCnt + 1, MAX_ITEMS_IN_QUERY, (uint32_t)item.id.id(), (uint32_t)item.id.gen());
+						return;
+					}
+
 #if GAIA_DEBUG
 					// Unique component ids only
 					GAIA_ASSERT(!core::has(ctxData.ids_view(), item.id));
-
-					// There's a limit to the amount of query items which we can store
-					if (ctxData.idsCnt >= MAX_ITEMS_IN_QUERY) {
-						GAIA_ASSERT2(false, "Trying to create a query with too many components!");
-
-						const auto name = ctx.cc->get(item.id).symbol_name();
-						GAIA_LOG_E("Trying to add component '%.*s' to an already full ECS query!", (int)name.size(), name.data());
-						return;
-					}
 #endif
-
 					auto access = item.access;
 					if (item.op != QueryOpKind::Not && access != QueryAccess::Match) {
 						// Resolve payload-free ids once, before access metadata is cached.
@@ -60458,19 +60471,20 @@ namespace gaia {
 				void exec(QueryCtx& ctx) const {
 					auto& ctxData = ctx.data;
 
+					// There's a limit to the amount of filters which we can store. Active in every build configuration,
+					// fail closed: the query is flagged TooManyTerms and matches nothing.
+					if (ctxData.changedCnt >= MAX_ITEMS_IN_QUERY) {
+						ctxData.flags |= QueryCtx::QueryFlags::TooManyTerms;
+						GAIA_ASSERT2(false, "Trying to create an filter query with too many components!");
+						GAIA_LOG_E(
+								"Query rejected: change filter %u would exceed the limit of %u filters (term %u.%u), the query is invalid and matches nothing!",
+								(uint32_t)ctxData.changedCnt + 1, MAX_ITEMS_IN_QUERY, (uint32_t)comp.id(), (uint32_t)comp.gen());
+						return;
+					}
+
 #if GAIA_DEBUG
 					GAIA_ASSERT(core::has(ctxData.ids_view(), comp));
 					GAIA_ASSERT(!core::has(ctxData.changed_view(), comp));
-
-					// There's a limit to the amount of components which we can store
-					if (ctxData.changedCnt >= MAX_ITEMS_IN_QUERY) {
-						GAIA_ASSERT2(false, "Trying to create an filter query with too many components!");
-
-						const auto compName = ctx.cc->get(comp).symbol_name();
-						GAIA_LOG_E(
-								"Trying to add component %.*s to an already full filter query!", (int)compName.size(), compName.data());
-						return;
-					}
 
 					uint32_t compIdx = 0;
 					for (; compIdx < ctxData.idsCnt; ++compIdx)
@@ -62243,6 +62257,9 @@ namespace gaia {
 				//! \param ctx Query context
 				//! \return Validation result.
 				GAIA_NODISCARD QueryKindRes validate_kind(const QueryCtx& ctx) const {
+					if ((ctx.data.flags & QueryCtx::QueryFlags::TooManyTerms) != 0)
+						return QueryKindRes::TooManyTerms;
+
 					if (m_cacheKind == QueryCacheKind::Auto) {
 						if (uses_manual_src_trav_cache(ctx))
 							return QueryKindRes::AutoSrcTrav;
@@ -62271,6 +62288,8 @@ namespace gaia {
 							return "QueryCacheKind::All requires a fully immediate structural cache";
 						case QueryKindRes::AllSrcTrav:
 							return "QueryCacheKind::All rejects explicit traversed-source snapshot caching";
+						case QueryKindRes::TooManyTerms:
+							return "Query has more terms than MAX_ITEMS_IN_QUERY";
 						default:
 							return "Unknown query kind validation error";
 					}
@@ -71502,6 +71521,9 @@ namespace gaia {
 			QueryOpKind queryTermOps[MAX_ITEMS_IN_QUERY]{};
 			//! Query match policies cached for observer index registration.
 			QueryMatchKind queryTermMatchKinds[MAX_ITEMS_IN_QUERY]{};
+			//! True when the observer was rejected for having more than MAX_ITEMS_IN_QUERY terms.
+			//! A rejected observer is unregistered and never fires.
+			bool rejected = false;
 			//! Hot-path stamp used for O(1) deduplication during observer candidate collection.
 			uint64_t lastMatchStamp = 0;
 			//! Index map entries currently referencing this observer.
@@ -94807,6 +94829,10 @@ namespace gaia {
 
 		inline void ObserverRuntimeData::exec_with_mode(
 				Iter& iter, EntitySpan targets, ObserverEvent reportedEvent, ObserverExecMode mode) {
+			// Fail closed: an observer rejected for having too many terms never fires.
+			if (rejected)
+				return;
+
 			if (targets.empty() || !on_each_func)
 				return;
 
@@ -94826,7 +94852,8 @@ namespace gaia {
 	#if GAIA_OBSERVERS_ENABLED && GAIA_ASSERT_ENABLED
 			pWorld->observer_callback_enter();
 	#endif
-			const auto queryIdCnt = (uint32_t)plan.termCount;
+			// Defence only: a rejected observer never gets here, so termCount never exceeds MAX_ITEMS_IN_QUERY.
+			const auto queryIdCnt = core::get_min((uint32_t)plan.termCount, MAX_ITEMS_IN_QUERY);
 			iter.event(reportedEvent);
 			const auto termIds = queryTermIds;
 			const auto terms = queryInfo.ctx().data.terms_view();
@@ -95009,14 +95036,28 @@ namespace gaia {
 				return m_world.observers().data(m_entity);
 			}
 
-			static void
-			cache_term_desc(ObserverRuntimeData& data, QueryOpKind op, Entity term, const QueryTermOptions& options) {
-				GAIA_ASSERT(data.plan.termCount < MAX_ITEMS_IN_QUERY);
-				if (data.plan.termCount < MAX_ITEMS_IN_QUERY) {
-					data.queryTermIds[data.plan.termCount] = term;
-					data.queryTermOps[data.plan.termCount] = op;
-					data.queryTermMatchKinds[data.plan.termCount] = options.matchKind;
+			//! Caches one observer term in the fixed-size per-field arrays.
+			//! A term past MAX_ITEMS_IN_QUERY rejects the whole observer in every build configuration (fail closed):
+			//! an error is logged, the already registered terms are unregistered and the observer never fires.
+			//! \return True if the term was cached, false if the observer is (now) rejected.
+			bool cache_term_desc(ObserverRuntimeData& data, QueryOpKind op, Entity term, const QueryTermOptions& options) {
+				if (data.rejected)
+					return false;
+
+				if (data.plan.termCount >= MAX_ITEMS_IN_QUERY) {
+					data.rejected = true;
+					m_world.observers().remove_observer_indices(m_world, m_entity);
+					GAIA_ASSERT2(false, "Trying to create an observer with too many terms!");
+					GAIA_LOG_E(
+							"Observer rejected: term %u would exceed the limit of %u terms (term %u.%u), the observer is invalid and never fires!",
+							(uint32_t)data.plan.termCount + 1, MAX_ITEMS_IN_QUERY, (uint32_t)term.id(), (uint32_t)term.gen());
+					return false;
 				}
+
+				data.queryTermIds[data.plan.termCount] = term;
+				data.queryTermOps[data.plan.termCount] = op;
+				data.queryTermMatchKinds[data.plan.termCount] = options.matchKind;
+				return true;
 			}
 
 			bool has_default_match_options(const QueryTermOptions& options) const {
@@ -95240,13 +95281,16 @@ namespace gaia {
 			}
 
 			void reg_term(ObserverRuntimeData& data, QueryOpKind op, Entity term, const QueryTermOptions& options) {
-				cache_term_desc(data, op, term, options);
+				if (!cache_term_desc(data, op, term, options))
+					return;
 				data.plan.add_term_desc(op, is_fast_path_eligible_term(term, options));
 				register_diff_term(data, op, term, options);
 				m_world.observers().add(m_world, term, m_entity, op, options.matchKind);
 			}
 
 			void rebuild_indices(ObserverRuntimeData& data) {
+				if (data.rejected)
+					return;
 				if (data.plan.termCount == 0)
 					return;
 
@@ -95355,7 +95399,8 @@ namespace gaia {
 				options.access = item.access;
 				options.matchKind = item.matchKind;
 
-				cache_term_desc(data, item.op, item.id, options);
+				if (!cache_term_desc(data, item.op, item.id, options))
+					return *this;
 				data.plan.add_term_desc(item.op, is_fast_path_eligible_term(item.id, options));
 				register_diff_term(data, item.op, item.id, options);
 				m_world.observers().add(m_world, item.id, m_entity, item.op, item.matchKind);

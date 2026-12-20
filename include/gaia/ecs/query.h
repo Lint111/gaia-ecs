@@ -117,7 +117,10 @@ namespace gaia {
 			//! QueryCacheKind::All requires a fully immediate structural cache, but the query shape does not allow it.
 			AllNotIm,
 			//! QueryCacheKind::All rejected an explicit traversed-source snapshot opt-in.
-			AllSrcTrav
+			AllSrcTrav,
+			//! More than MAX_ITEMS_IN_QUERY terms were requested. The query is invalid in every build configuration:
+			//! it matches nothing and never runs partially.
+			TooManyTerms
 		};
 
 		//! Entity traversal order for Query::order_by(Entity, TravOrder).
@@ -169,20 +172,23 @@ namespace gaia {
 				void exec(QueryCtx& ctx) const {
 					auto& ctxData = ctx.data;
 
+					// There's a limit to the amount of query items which we can store. The check is active in every
+					// build configuration: past the limit the fixed-size term storage would be overrun.
+					// The query is rejected as a whole (fail closed): it is flagged TooManyTerms, validate_kind()
+					// reports QueryKindRes::TooManyTerms and it matches nothing. It never runs on a partial term set.
+					if (ctxData.idsCnt >= MAX_ITEMS_IN_QUERY) {
+						ctxData.flags |= QueryCtx::QueryFlags::TooManyTerms;
+						GAIA_ASSERT2(false, "Trying to create a query with too many components!");
+						GAIA_LOG_E(
+								"Query rejected: term %u would exceed the limit of %u terms (term %u.%u), the query is invalid and matches nothing!",
+								(uint32_t)ctxData.idsCnt + 1, MAX_ITEMS_IN_QUERY, (uint32_t)item.id.id(), (uint32_t)item.id.gen());
+						return;
+					}
+
 #if GAIA_DEBUG
 					// Unique component ids only
 					GAIA_ASSERT(!core::has(ctxData.ids_view(), item.id));
-
-					// There's a limit to the amount of query items which we can store
-					if (ctxData.idsCnt >= MAX_ITEMS_IN_QUERY) {
-						GAIA_ASSERT2(false, "Trying to create a query with too many components!");
-
-						const auto name = ctx.cc->get(item.id).symbol_name();
-						GAIA_LOG_E("Trying to add component '%.*s' to an already full ECS query!", (int)name.size(), name.data());
-						return;
-					}
 #endif
-
 					auto access = item.access;
 					if (item.op != QueryOpKind::Not && access != QueryAccess::Match) {
 						// Resolve payload-free ids once, before access metadata is cached.
@@ -222,19 +228,20 @@ namespace gaia {
 				void exec(QueryCtx& ctx) const {
 					auto& ctxData = ctx.data;
 
+					// There's a limit to the amount of filters which we can store. Active in every build configuration,
+					// fail closed: the query is flagged TooManyTerms and matches nothing.
+					if (ctxData.changedCnt >= MAX_ITEMS_IN_QUERY) {
+						ctxData.flags |= QueryCtx::QueryFlags::TooManyTerms;
+						GAIA_ASSERT2(false, "Trying to create an filter query with too many components!");
+						GAIA_LOG_E(
+								"Query rejected: change filter %u would exceed the limit of %u filters (term %u.%u), the query is invalid and matches nothing!",
+								(uint32_t)ctxData.changedCnt + 1, MAX_ITEMS_IN_QUERY, (uint32_t)comp.id(), (uint32_t)comp.gen());
+						return;
+					}
+
 #if GAIA_DEBUG
 					GAIA_ASSERT(core::has(ctxData.ids_view(), comp));
 					GAIA_ASSERT(!core::has(ctxData.changed_view(), comp));
-
-					// There's a limit to the amount of components which we can store
-					if (ctxData.changedCnt >= MAX_ITEMS_IN_QUERY) {
-						GAIA_ASSERT2(false, "Trying to create an filter query with too many components!");
-
-						const auto compName = ctx.cc->get(comp).symbol_name();
-						GAIA_LOG_E(
-								"Trying to add component %.*s to an already full filter query!", (int)compName.size(), compName.data());
-						return;
-					}
 
 					uint32_t compIdx = 0;
 					for (; compIdx < ctxData.idsCnt; ++compIdx)
@@ -2007,6 +2014,9 @@ namespace gaia {
 				//! \param ctx Query context
 				//! \return Validation result.
 				GAIA_NODISCARD QueryKindRes validate_kind(const QueryCtx& ctx) const {
+					if ((ctx.data.flags & QueryCtx::QueryFlags::TooManyTerms) != 0)
+						return QueryKindRes::TooManyTerms;
+
 					if (m_cacheKind == QueryCacheKind::Auto) {
 						if (uses_manual_src_trav_cache(ctx))
 							return QueryKindRes::AutoSrcTrav;
@@ -2035,6 +2045,8 @@ namespace gaia {
 							return "QueryCacheKind::All requires a fully immediate structural cache";
 						case QueryKindRes::AllSrcTrav:
 							return "QueryCacheKind::All rejects explicit traversed-source snapshot caching";
+						case QueryKindRes::TooManyTerms:
+							return "Query has more terms than MAX_ITEMS_IN_QUERY";
 						default:
 							return "Unknown query kind validation error";
 					}

@@ -69,6 +69,10 @@ namespace gaia {
 
 		inline void ObserverRuntimeData::exec_with_mode(
 				Iter& iter, EntitySpan targets, ObserverEvent reportedEvent, ObserverExecMode mode) {
+			// Fail closed: an observer rejected for having too many terms never fires.
+			if (rejected)
+				return;
+
 			if (targets.empty() || !on_each_func)
 				return;
 
@@ -88,7 +92,8 @@ namespace gaia {
 	#if GAIA_OBSERVERS_ENABLED && GAIA_ASSERT_ENABLED
 			pWorld->observer_callback_enter();
 	#endif
-			const auto queryIdCnt = (uint32_t)plan.termCount;
+			// Defence only: a rejected observer never gets here, so termCount never exceeds MAX_ITEMS_IN_QUERY.
+			const auto queryIdCnt = core::get_min((uint32_t)plan.termCount, MAX_ITEMS_IN_QUERY);
 			iter.event(reportedEvent);
 			const auto termIds = queryTermIds;
 			const auto terms = queryInfo.ctx().data.terms_view();
@@ -271,14 +276,28 @@ namespace gaia {
 				return m_world.observers().data(m_entity);
 			}
 
-			static void
-			cache_term_desc(ObserverRuntimeData& data, QueryOpKind op, Entity term, const QueryTermOptions& options) {
-				GAIA_ASSERT(data.plan.termCount < MAX_ITEMS_IN_QUERY);
-				if (data.plan.termCount < MAX_ITEMS_IN_QUERY) {
-					data.queryTermIds[data.plan.termCount] = term;
-					data.queryTermOps[data.plan.termCount] = op;
-					data.queryTermMatchKinds[data.plan.termCount] = options.matchKind;
+			//! Caches one observer term in the fixed-size per-field arrays.
+			//! A term past MAX_ITEMS_IN_QUERY rejects the whole observer in every build configuration (fail closed):
+			//! an error is logged, the already registered terms are unregistered and the observer never fires.
+			//! \return True if the term was cached, false if the observer is (now) rejected.
+			bool cache_term_desc(ObserverRuntimeData& data, QueryOpKind op, Entity term, const QueryTermOptions& options) {
+				if (data.rejected)
+					return false;
+
+				if (data.plan.termCount >= MAX_ITEMS_IN_QUERY) {
+					data.rejected = true;
+					m_world.observers().remove_observer_indices(m_world, m_entity);
+					GAIA_ASSERT2(false, "Trying to create an observer with too many terms!");
+					GAIA_LOG_E(
+							"Observer rejected: term %u would exceed the limit of %u terms (term %u.%u), the observer is invalid and never fires!",
+							(uint32_t)data.plan.termCount + 1, MAX_ITEMS_IN_QUERY, (uint32_t)term.id(), (uint32_t)term.gen());
+					return false;
 				}
+
+				data.queryTermIds[data.plan.termCount] = term;
+				data.queryTermOps[data.plan.termCount] = op;
+				data.queryTermMatchKinds[data.plan.termCount] = options.matchKind;
+				return true;
 			}
 
 			bool has_default_match_options(const QueryTermOptions& options) const {
@@ -502,13 +521,16 @@ namespace gaia {
 			}
 
 			void reg_term(ObserverRuntimeData& data, QueryOpKind op, Entity term, const QueryTermOptions& options) {
-				cache_term_desc(data, op, term, options);
+				if (!cache_term_desc(data, op, term, options))
+					return;
 				data.plan.add_term_desc(op, is_fast_path_eligible_term(term, options));
 				register_diff_term(data, op, term, options);
 				m_world.observers().add(m_world, term, m_entity, op, options.matchKind);
 			}
 
 			void rebuild_indices(ObserverRuntimeData& data) {
+				if (data.rejected)
+					return;
 				if (data.plan.termCount == 0)
 					return;
 
@@ -617,7 +639,8 @@ namespace gaia {
 				options.access = item.access;
 				options.matchKind = item.matchKind;
 
-				cache_term_desc(data, item.op, item.id, options);
+				if (!cache_term_desc(data, item.op, item.id, options))
+					return *this;
 				data.plan.add_term_desc(item.op, is_fast_path_eligible_term(item.id, options));
 				register_diff_term(data, item.op, item.id, options);
 				m_world.observers().add(m_world, item.id, m_entity, item.op, item.matchKind);

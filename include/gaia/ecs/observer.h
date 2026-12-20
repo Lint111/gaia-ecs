@@ -240,6 +240,9 @@ namespace gaia {
 			QueryOpKind queryTermOps[MAX_ITEMS_IN_QUERY]{};
 			//! Query match policies cached for observer index registration.
 			QueryMatchKind queryTermMatchKinds[MAX_ITEMS_IN_QUERY]{};
+			//! True when the observer was rejected for having more than MAX_ITEMS_IN_QUERY terms.
+			//! A rejected observer is unregistered and never fires.
+			bool rejected = false;
 			//! Hot-path stamp used for O(1) deduplication during observer candidate collection.
 			uint64_t lastMatchStamp = 0;
 			//! Index map entries currently referencing this observer.
