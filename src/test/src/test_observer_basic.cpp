@@ -2815,4 +2815,62 @@ TEST_CASE("Observer - batched OnSet span revalidates targets across archetypes, 
 	CHECK_FALSE(core::has(visited, ePrefab));
 }
 
+TEST_CASE("Observer - MAX_ITEMS_IN_QUERY terms still fire") {
+	TestWorld twld;
+
+	ecs::Entity terms[ecs::MAX_ITEMS_IN_QUERY]{};
+	GAIA_FOR(ecs::MAX_ITEMS_IN_QUERY) terms[i] = wld.add();
+
+	uint32_t hits = 0;
+	auto builder = wld.observer().event(ecs::ObserverEvent::OnAdd);
+	GAIA_FOR(ecs::MAX_ITEMS_IN_QUERY) builder.all(terms[i]);
+	builder.on_each([&hits]() {
+		++hits;
+	});
+
+	const auto entity = wld.add();
+	GAIA_FOR(ecs::MAX_ITEMS_IN_QUERY) wld.add(entity, terms[i]);
+	CHECK(hits == 1);
+}
+
+#if !GAIA_ASSERT_ENABLED
+namespace {
+	uint32_t g_observerTooManyTermsErrors = 0;
+
+	void count_observer_error_log(util::LogLevel level, const char*, va_list) {
+		if (level == util::LogLevel::Error)
+			++g_observerTooManyTermsErrors;
+	}
+} // namespace
+
+TEST_CASE("Observer - more than MAX_ITEMS_IN_QUERY terms is rejected and never fires") {
+	// With asserts disabled (Release, or Debug with GAIA_DISABLE_ASSERTS) an observer with more than
+	// MAX_ITEMS_IN_QUERY terms fails closed: an error is logged and it never fires, not even on the first terms.
+	TestWorld twld;
+
+	constexpr uint32_t Terms = ecs::MAX_ITEMS_IN_QUERY + 1;
+	ecs::Entity terms[Terms]{};
+	GAIA_FOR(Terms) terms[i] = wld.add();
+
+	uint32_t hits = 0;
+	g_observerTooManyTermsErrors = 0;
+	util::set_log_func(count_observer_error_log);
+	auto builder = wld.observer().event(ecs::ObserverEvent::OnAdd);
+	GAIA_FOR(Terms) builder.all(terms[i]);
+	builder.on_each([&hits]() {
+		++hits;
+	});
+	util::set_log_func(util::detail::log_cached);
+
+	CHECK(g_observerTooManyTermsErrors >= 1);
+
+	// Neither the first MAX_ITEMS_IN_QUERY terms nor all of them make it fire.
+	const auto first = wld.add();
+	GAIA_FOR(ecs::MAX_ITEMS_IN_QUERY) wld.add(first, terms[i]);
+	const auto second = wld.add();
+	GAIA_FOR(Terms) wld.add(second, terms[i]);
+	CHECK(hits == 0);
+}
+#endif
+
 #endif

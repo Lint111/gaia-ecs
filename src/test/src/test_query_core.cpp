@@ -9206,3 +9206,76 @@ TEST_CASE("Query - register_archetype fast path advances lastArchetypeId without
 	CHECK(q.count() == 9U);
 	CHECK(wld.verify_query_cache());
 }
+
+#if !GAIA_ASSERT_ENABLED
+namespace {
+	uint32_t g_tooManyTermsErrors = 0;
+
+	void count_error_log(util::LogLevel level, const char*, va_list) {
+		if (level == util::LogLevel::Error)
+			++g_tooManyTermsErrors;
+	}
+} // namespace
+
+TEST_CASE("Query - more than MAX_ITEMS_IN_QUERY terms is rejected as invalid") {
+	// With asserts disabled (Release, or Debug with GAIA_DISABLE_ASSERTS) a query with more than
+	// MAX_ITEMS_IN_QUERY terms fails closed: it is invalid and matches nothing, it never runs partially.
+	TestWorld twld;
+
+	constexpr uint32_t Terms = ecs::MAX_ITEMS_IN_QUERY + 1;
+	ecs::Entity terms[Terms]{};
+	GAIA_FOR(Terms) terms[i] = wld.add();
+
+	// Has the first MAX_ITEMS_IN_QUERY terms only.
+	const auto first = wld.add();
+	GAIA_FOR(ecs::MAX_ITEMS_IN_QUERY) wld.add(first, terms[i]);
+	// Has all terms.
+	const auto second = wld.add();
+	GAIA_FOR(Terms) wld.add(second, terms[i]);
+
+	g_tooManyTermsErrors = 0;
+	util::set_log_func(count_error_log);
+	auto query = wld.uquery();
+	GAIA_FOR(Terms) query.all(terms[i]);
+	util::set_log_func(util::detail::log_cached);
+
+	CHECK(g_tooManyTermsErrors >= 1);
+	CHECK(!query.valid());
+	CHECK(query.count() == 0);
+	CHECK(query.empty());
+
+	uint32_t visited = 0;
+	query.each([&]() {
+		++visited;
+	});
+	CHECK(visited == 0);
+
+	cnt::darr<ecs::Entity> entities;
+	query.arr(entities);
+	CHECK(entities.empty());
+
+	// The same first 12 terms without the rejected one stay valid and are not affected by the invalid query's cache entry.
+	auto query12 = wld.uquery();
+	GAIA_FOR(ecs::MAX_ITEMS_IN_QUERY) query12.all(terms[i]);
+	CHECK(query12.valid());
+	CHECK(query12.count() == 2);
+}
+
+TEST_CASE("Query Filter - more than MAX_ITEMS_IN_QUERY changed filters is rejected as invalid") {
+	TestWorld twld;
+
+	const auto term = wld.add();
+	const auto entity = wld.add();
+	wld.add(entity, term);
+
+	g_tooManyTermsErrors = 0;
+	util::set_log_func(count_error_log);
+	auto query = wld.uquery().all(term);
+	GAIA_FOR(ecs::MAX_ITEMS_IN_QUERY + 1) query.changed(term);
+	util::set_log_func(util::detail::log_cached);
+
+	CHECK(g_tooManyTermsErrors >= 1);
+	CHECK(!query.valid());
+	CHECK(query.count() == 0);
+}
+#endif
