@@ -702,6 +702,8 @@ Observers are a mechanism that allows you to register to certain events and list
 
 Observers can be looked at as a reactive alternative to systems. They allow different parts of the application to react to something happening immediately.
 
+An observer can have at most `ecs::MAX_ITEMS_IN_QUERY` (12) terms. An observer with more terms is rejected in every build configuration: an error is logged, the terms registered so far are unregistered and the observer never fires (it never runs on a partial term set).
+
 The feature can be enabled by defining `GAIA_OBSERVERS_ENABLED 1`, and is enabled by default.
 
 Under the hood they use the query engine, just like systems. Systems are meant to be used as a regular part of the frame. Observers are event reactions. Their cost is less predictable because events may be rare, happen in bursts, or not happen in a frame at all. If the same work needs to run predictably every frame, use a system instead.
@@ -1340,6 +1342,8 @@ Deletion outweighs the lifespan. An archetype goes once its rows are deleted by 
 For querying data you can use a Query. It can help you find all entities, components, or chunks matching a list of conditions and constraints and iterate them or return them as an array. You can also use them to quickly check if any entities satisfying your requirements exist or calculate how many of them there are.
 
 By default, `ecs::Query` keeps cached query state locally in the query object. If you want identical query shapes to reuse one shared cache entry across the world, opt into `QueryCacheScope::Shared`.
+
+A query can have at most `ecs::MAX_ITEMS_IN_QUERY` (12) terms and at most 12 `changed` filters. Going past the limit is rejected in every build configuration (Debug and Release): an error is logged with the offending term and the limit, the query is flagged invalid (`valid()` returns false, `kind_error()` returns `QueryKindRes::TooManyTerms`), it matches nothing (`count()` is 0, `each`/`iter` visit nothing) and it never runs on a partial term set. In builds with asserts enabled the misuse additionally asserts.
 
 Queries can also carry a user-owned context pointer. Gaia-ECS does not allocate, copy, or destroy this data; it only stores the pointer on the query object and exposes it to iterator-style callbacks through `ecs::Iter::ctx()`. The pointer is not part of query identity, does not affect matching, and does not invalidate cached query state. Shared-cache queries with the same shape can still keep different context pointers.
 
