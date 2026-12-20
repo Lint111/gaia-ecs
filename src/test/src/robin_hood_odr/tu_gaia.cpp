@@ -2,6 +2,9 @@
 // Linked FIRST, so the linker keeps THIS TU's weak Registry::add / Registry::size.
 #include <cstdio>
 #include <gaia.h>
+// Like a TU that also pulls in a third-party library bundling its own robin_hood: both copies in one TU.
+// Before the fix the stand-in is silently skipped (same include guard); the shared Registry then uses Gaia's copy.
+#include "other/robin_hood.h"
 
 #include "registry.h"
 
