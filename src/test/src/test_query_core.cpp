@@ -9237,10 +9237,12 @@ TEST_CASE("Query - more than MAX_ITEMS_IN_QUERY terms is rejected as invalid") {
 	util::set_log_func(count_error_log);
 	auto query = wld.uquery();
 	GAIA_FOR(Terms) query.all(terms[i]);
+	// Query commands are executed lazily: compile them while the error counter is installed.
+	const bool queryValid = query.valid();
 	util::set_log_func(util::detail::log_cached);
 
 	CHECK(g_tooManyTermsErrors >= 1);
-	CHECK(!query.valid());
+	CHECK(!queryValid);
 	CHECK(query.count() == 0);
 	CHECK(query.empty());
 
@@ -9272,10 +9274,12 @@ TEST_CASE("Query Filter - more than MAX_ITEMS_IN_QUERY changed filters is reject
 	util::set_log_func(count_error_log);
 	auto query = wld.uquery().all(term);
 	GAIA_FOR(ecs::MAX_ITEMS_IN_QUERY + 1) query.changed(term);
+	// Query commands are executed lazily: compile them while the error counter is installed.
+	const bool queryValid = query.valid();
 	util::set_log_func(util::detail::log_cached);
 
 	CHECK(g_tooManyTermsErrors >= 1);
-	CHECK(!query.valid());
+	CHECK(!queryValid);
 	CHECK(query.count() == 0);
 }
 #endif
