@@ -1386,15 +1386,24 @@ namespace gaia {
 					return queryInfo;
 				}
 
+				//! Validates a prepared query before any matching or direct evaluation path runs.
+				//! \param queryInfo Query info
+				//! \return True when the query is executable. False when validation rejected it.
+				GAIA_NODISCARD bool prepare_query(QueryInfo& queryInfo) const {
+					const auto kindError = validate_kind(queryInfo.ctx());
+					if (kindError == QueryKindRes::OK)
+						return true;
+
+					GAIA_ASSERT2(SilenceInvalidCacheKindAssertions, kind_error_str(kindError));
+					queryInfo.reset();
+					return false;
+				}
+
 				//! Matches the query against all relevant archetypes.
 				//! \param queryInfo Query info
 				void match_all(QueryInfo& queryInfo) {
-					const auto kindError = validate_kind(queryInfo.ctx());
-					if (kindError != QueryKindRes::OK) {
-						GAIA_ASSERT2(SilenceInvalidCacheKindAssertions, kind_error_str(kindError));
-						queryInfo.reset();
+					if (!prepare_query(queryInfo))
 						return;
-					}
 
 					if (!queryInfo.has_filters() && m_groupIdSet == 0 && can_use_direct_entity_seed_eval(queryInfo)) {
 						if ((queryInfo.ctx().data.flags & QueryCtx::QueryFlags::Recompile) != 0)
@@ -1455,12 +1464,8 @@ namespace gaia {
 				//! \param targetEntities Candidate target entities
 				//! \return True if any target entity matches. False otherwise.
 				GAIA_NODISCARD bool matches_any(QueryInfo& queryInfo, const Archetype& archetype, EntitySpan targetEntities) {
-					const auto kindError = validate_kind(queryInfo.ctx());
-					if (kindError != QueryKindRes::OK) {
-						GAIA_ASSERT2(SilenceInvalidCacheKindAssertions, kind_error_str(kindError));
-						queryInfo.reset();
+					if (!prepare_query(queryInfo))
 						return false;
-					}
 
 					return matches_target_entities(queryInfo, archetype, targetEntities);
 				}
@@ -4668,6 +4673,11 @@ namespace gaia {
 				//! \return Query execution plan shared by typed and public iterator adapters.
 				GAIA_NODISCARD QueryPlan prepare_query_plan(const QueryInfo& queryInfo, Constraints constraints) const {
 					QueryPlan plan{};
+					if (!is_query_executable(queryInfo)) {
+						plan.mode = QueryPlanMode::Empty;
+						return plan;
+					}
+
 					const auto cacheRange = selected_query_cache_range(queryInfo);
 					plan.idxFrom = cacheRange.idxFrom;
 					plan.idxTo = cacheRange.idxTo;
@@ -5081,8 +5091,18 @@ namespace gaia {
 					return world_each_direct_term_entity_direct(world, term.id, &visitor, &Visitor::thunk);
 				}
 
+				//! Returns whether a prepared query may execute through any matching or iteration path.
+				//! \param queryInfo Prepared query information.
+				//! \return True when the query passes its cache-kind and term-capacity validation.
+				GAIA_NODISCARD bool is_query_executable(const QueryInfo& queryInfo) const {
+					return validate_kind(queryInfo.ctx()) == QueryKindRes::OK;
+				}
+
 				//! Detects queries that can skip archetype seeding and start directly from non-fragmenting term indices.
-				GAIA_NODISCARD static bool can_use_direct_entity_seed_eval(const QueryInfo& queryInfo) {
+				GAIA_NODISCARD bool can_use_direct_entity_seed_eval(const QueryInfo& queryInfo) const {
+					if (!is_query_executable(queryInfo))
+						return false;
+
 					if (!queryInfo.can_direct_entity_seed_eval_shape())
 						return false;
 
@@ -5100,8 +5120,8 @@ namespace gaia {
 				}
 
 				//! Detects queries whose terms can be evaluated directly against concrete target entities.
-				GAIA_NODISCARD static bool can_use_direct_target_eval(const QueryInfo& queryInfo) {
-					return queryInfo.can_direct_target_eval();
+				GAIA_NODISCARD bool can_use_direct_target_eval(const QueryInfo& queryInfo) const {
+					return is_query_executable(queryInfo) && queryInfo.can_direct_target_eval();
 				}
 
 				//! Detects the special direct OR/NOT shape that can be answered from a union of direct term entity sets.
