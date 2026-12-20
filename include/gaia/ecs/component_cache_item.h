@@ -792,8 +792,9 @@ namespace gaia {
 					if (ch != ' ' && ch != '&' && ch != '*')
 						break;
 
-					nameTmp[--nameTmpLen] = 0;
+					--nameTmpLen;
 				}
+				nameTmp[nameTmpLen] = 0;
 
 				if (nameTmpLen > 6 && strncmp(nameTmp + nameTmpLen - 6, " const", 6) == 0) {
 					nameTmpLen -= 6;

@@ -38341,8 +38341,9 @@ namespace gaia {
 					if (ch != ' ' && ch != '&' && ch != '*')
 						break;
 
-					nameTmp[--nameTmpLen] = 0;
+					--nameTmpLen;
 				}
+				nameTmp[nameTmpLen] = 0;
 
 				if (nameTmpLen > 6 && strncmp(nameTmp + nameTmpLen - 6, " const", 6) == 0) {
 					nameTmpLen -= 6;
@@ -47199,7 +47200,7 @@ namespace gaia {
 			// Sort data. Necessary for correct hash calculation.
 			// Without sorting query.all<XXX, YYY> would be different than query.all<YYY, XXX>.
 			// Also makes sure data is in optimal order for query processing.
-			core::sort(
+			core::sort<MAX_ITEMS_IN_QUERY>(
 					ctxData.terms.data(), ctxData.terms.data() + ctxData.idsCnt, query_sort_cond{}, //
 					[&](uint32_t left, uint32_t right) {
 						core::swap(ctxData.ids[left], ctxData.ids[right]);
