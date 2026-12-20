@@ -30,13 +30,13 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#ifndef ROBIN_HOOD_H_INCLUDED
-#define ROBIN_HOOD_H_INCLUDED
+#ifndef GAIA_ROBIN_HOOD_H_INCLUDED
+#define GAIA_ROBIN_HOOD_H_INCLUDED
 
 // see https://semver.org/
-#define ROBIN_HOOD_VERSION_MAJOR 3 // for incompatible API changes
-#define ROBIN_HOOD_VERSION_MINOR 11 // for adding functionality in a backwards-compatible manner
-#define ROBIN_HOOD_VERSION_PATCH 5 // for backwards-compatible bug fixes
+#define GAIA_ROBIN_HOOD_VERSION_MAJOR 3 // for incompatible API changes
+#define GAIA_ROBIN_HOOD_VERSION_MINOR 11 // for adding functionality in a backwards-compatible manner
+#define GAIA_ROBIN_HOOD_VERSION_PATCH 5 // for backwards-compatible bug fixes
 
 #include "gaia/config/config_core.h"
 
@@ -58,59 +58,59 @@
 #include "gaia/ser/ser_ct.h"
 #include "gaia/util/logging.h"
 
-// #define ROBIN_HOOD_STD_SMARTPOINTERS
-#if defined(ROBIN_HOOD_STD_SMARTPOINTERS)
+// #define GAIA_ROBIN_HOOD_STD_SMARTPOINTERS
+#if defined(GAIA_ROBIN_HOOD_STD_SMARTPOINTERS)
 	#include <memory>
 #endif
 
-// #define ROBIN_HOOD_LOG_ENABLED
-#ifdef ROBIN_HOOD_LOG_ENABLED
-	#define ROBIN_HOOD_LOG(x, ...) GAIA_LOG_D("L:%s@%d: " x, __FUNCTION__, __LINE__, ##__VA_ARGS__)
+// #define GAIA_ROBIN_HOOD_LOG_ENABLED
+#ifdef GAIA_ROBIN_HOOD_LOG_ENABLED
+	#define GAIA_ROBIN_HOOD_LOG(x, ...) GAIA_LOG_D("L:%s@%d: " x, __FUNCTION__, __LINE__, ##__VA_ARGS__)
 #else
-	#define ROBIN_HOOD_LOG(...)
+	#define GAIA_ROBIN_HOOD_LOG(...)
 #endif
 
-// #define ROBIN_HOOD_TRACE_ENABLED
-#ifdef ROBIN_HOOD_TRACE_ENABLED
-	#define ROBIN_HOOD_TRACE(x, ...) GAIA_LOG_D("T:%s@%d: " x, __FUNCTION__, __LINE__, ##__VA_ARGS__)
+// #define GAIA_ROBIN_HOOD_TRACE_ENABLED
+#ifdef GAIA_ROBIN_HOOD_TRACE_ENABLED
+	#define GAIA_ROBIN_HOOD_TRACE(x, ...) GAIA_LOG_D("T:%s@%d: " x, __FUNCTION__, __LINE__, ##__VA_ARGS__)
 #else
-	#define ROBIN_HOOD_TRACE(...)
+	#define GAIA_ROBIN_HOOD_TRACE(...)
 #endif
 
 // all non-argument macros should use this facility. See
 // https://www.fluentcpp.com/2019/05/28/better-macros-better-flags/
-#define ROBIN_HOOD(x) ROBIN_HOOD_PRIVATE_DEFINITION_##x()
+#define GAIA_ROBIN_HOOD(x) GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_##x()
 
 // mark unused members with this macro
-#define ROBIN_HOOD_UNUSED(identifier)
+#define GAIA_ROBIN_HOOD_UNUSED(identifier)
 
 // bitness
 #if SIZE_MAX == UINT32_MAX
-	#define ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() 32
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() 32
 #elif SIZE_MAX == UINT64_MAX
-	#define ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() 64
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() 64
 #else
 	#error Unsupported bitness
 #endif
 
 // exceptions
 #if !defined(__cpp_exceptions) && !defined(__EXCEPTIONS) && !defined(_CPPUNWIND)
-	#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_EXCEPTIONS() 0
-	#define ROBIN_HOOD_STD_OUT_OF_RANGE void
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_EXCEPTIONS() 0
+	#define GAIA_ROBIN_HOOD_STD_OUT_OF_RANGE void
 #else
 	#include <stdexcept>
-	#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_EXCEPTIONS() 1
-	#define ROBIN_HOOD_STD_OUT_OF_RANGE std::out_of_range
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_EXCEPTIONS() 1
+	#define GAIA_ROBIN_HOOD_STD_OUT_OF_RANGE std::out_of_range
 #endif
 
 // count leading/trailing bits
-#if !defined(ROBIN_HOOD_DISABLE_INTRINSICS)
-	#if ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() == 32
-		#define ROBIN_HOOD_COUNT_TRAILING_ZEROES(x) GAIA_CLZ(x)
-		#define ROBIN_HOOD_COUNT_LEADING_ZEROES(x) GAIA_CTZ(x)
+#if !defined(GAIA_ROBIN_HOOD_DISABLE_INTRINSICS)
+	#if GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BITNESS() == 32
+		#define GAIA_ROBIN_HOOD_COUNT_TRAILING_ZEROES(x) GAIA_CLZ(x)
+		#define GAIA_ROBIN_HOOD_COUNT_LEADING_ZEROES(x) GAIA_CTZ(x)
 	#else
-		#define ROBIN_HOOD_COUNT_TRAILING_ZEROES(x) GAIA_CLZ64(x)
-		#define ROBIN_HOOD_COUNT_LEADING_ZEROES(x) GAIA_CTZ64(x)
+		#define GAIA_ROBIN_HOOD_COUNT_TRAILING_ZEROES(x) GAIA_CLZ64(x)
+		#define GAIA_ROBIN_HOOD_COUNT_LEADING_ZEROES(x) GAIA_CTZ64(x)
 	#endif
 #endif
 
@@ -119,47 +119,47 @@
 	#define __has_cpp_attribute(x) 0
 #endif
 #if __has_cpp_attribute(fallthrough)
-	#define ROBIN_HOOD_PRIVATE_DEFINITION_FALLTHROUGH() [[fallthrough]]
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_FALLTHROUGH() [[fallthrough]]
 #else
-	#define ROBIN_HOOD_PRIVATE_DEFINITION_FALLTHROUGH()
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_FALLTHROUGH()
 #endif
 
 // detect if native wchar_t type is availiable in MSVC
 #ifdef _MSC_VER
 	#ifdef _NATIVE_WCHAR_T_DEFINED
-		#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 1
+		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 1
 	#else
-		#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 0
+		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 0
 	#endif
 #else
-	#define ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 1
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_HAS_NATIVE_WCHART() 1
 #endif
 
 // detect if MSVC supports the pair(std::piecewise_construct_t,...) constructor being constexpr
 #ifdef _MSC_VER
 	#if _MSC_VER <= 1900
-		#define ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 1
+		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 1
 	#else
-		#define ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 0
+		#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 0
 	#endif
 #else
-	#define ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 0
+	#define GAIA_ROBIN_HOOD_PRIVATE_DEFINITION_BROKEN_CONSTEXPR() 0
 #endif
 
 // workaround missing "is_trivially_copyable" in g++ < 5.0
 // See https://stackoverflow.com/a/31798726/48181
 #if GAIA_COMPILER_GCC && __GNUC__ < 5
-	#define ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(...) __has_trivial_copy(__VA_ARGS__)
+	#define GAIA_ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(...) __has_trivial_copy(__VA_ARGS__)
 #else
-	#define ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(...) std::is_trivially_copyable<__VA_ARGS__>::value
+	#define GAIA_ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(...) std::is_trivially_copyable<__VA_ARGS__>::value
 #endif
 
-namespace robin_hood {
+namespace gaia::robin_hood {
 
 	namespace detail {
 
 // make sure we static_cast to the correct type for hash_int
-#if ROBIN_HOOD(BITNESS) == 64
+#if GAIA_ROBIN_HOOD(BITNESS) == 64
 		using SizeT = uint64_t;
 #else
 		using SizeT = uint32_t;
@@ -193,13 +193,13 @@ namespace robin_hood {
 		// inlinings more difficult. Throws are also generally the slow path.
 		template <typename E, typename... Args>
 		[[noreturn]] GAIA_NOINLINE
-#if ROBIN_HOOD(HAS_EXCEPTIONS)
+#if GAIA_ROBIN_HOOD(HAS_EXCEPTIONS)
 				void doThrow(Args&&... args) {
 			// NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
 			throw E(GAIA_FWD(args)...);
 		}
 #else
-				void doThrow(Args&&... ROBIN_HOOD_UNUSED(args) /*unused*/) {
+				void doThrow(Args&&... GAIA_ROBIN_HOOD_UNUSED(args) /*unused*/) {
 			abort();
 		}
 #endif
@@ -230,7 +230,7 @@ namespace robin_hood {
 			BulkPoolAllocator() noexcept = default;
 
 			// does not copy anything, just creates a new allocator.
-			BulkPoolAllocator(const BulkPoolAllocator& ROBIN_HOOD_UNUSED(o) /*unused*/) noexcept:
+			BulkPoolAllocator(const BulkPoolAllocator& GAIA_ROBIN_HOOD_UNUSED(o) /*unused*/) noexcept:
 					mHead(nullptr), mListForFree(nullptr) {}
 
 			BulkPoolAllocator(BulkPoolAllocator&& o) noexcept: mHead(o.mHead), mListForFree(o.mListForFree) {
@@ -249,7 +249,7 @@ namespace robin_hood {
 
 			BulkPoolAllocator&
 			// NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp)
-			operator=(const BulkPoolAllocator& ROBIN_HOOD_UNUSED(o) /*unused*/) noexcept {
+			operator=(const BulkPoolAllocator& GAIA_ROBIN_HOOD_UNUSED(o) /*unused*/) noexcept {
 				// does not do anything
 				return *this;
 			}
@@ -262,7 +262,7 @@ namespace robin_hood {
 			void reset() noexcept {
 				while (mListForFree) {
 					T* tmp = *mListForFree;
-					ROBIN_HOOD_LOG("gaia::mem::mem_free");
+					GAIA_ROBIN_HOOD_LOG("gaia::mem::mem_free");
 					gaia::mem::mem_free(mListForFree);
 					mListForFree = reinterpret_cast_no_cast_align_warning<T**>(tmp);
 				}
@@ -298,10 +298,10 @@ namespace robin_hood {
 				// calculate number of available elements in ptr
 				if (numBytes < ALIGNMENT + ALIGNED_SIZE) {
 					// not enough data for at least one element. Free and return.
-					ROBIN_HOOD_LOG("gaia::mem::mem_free");
+					GAIA_ROBIN_HOOD_LOG("gaia::mem::mem_free");
 					gaia::mem::mem_free(ptr);
 				} else {
-					ROBIN_HOOD_LOG("add to buffer");
+					GAIA_ROBIN_HOOD_LOG("add to buffer");
 					add(ptr, numBytes);
 				}
 			}
@@ -363,7 +363,7 @@ namespace robin_hood {
 
 				// alloc new memory: [prev |T, T, ... T]
 				size_t const bytes = ALIGNMENT + ALIGNED_SIZE * numElementsToAlloc;
-				ROBIN_HOOD_LOG(
+				GAIA_ROBIN_HOOD_LOG(
 						"gaia::mem::mem_alloc %zu = %zu + %zu * %zu", bytes, ALIGNMENT, ALIGNED_SIZE, numElementsToAlloc);
 				add(assertNotNull<std::bad_alloc>(gaia::mem::mem_alloc(bytes)), bytes);
 				return mHead;
@@ -393,8 +393,8 @@ namespace robin_hood {
 		struct NodeAllocator<T, MinSize, MaxSize, true> {
 
 			// we are not using the data, so just free it.
-			void addOrFree(void* ptr, size_t ROBIN_HOOD_UNUSED(numBytes) /*unused*/) noexcept {
-				ROBIN_HOOD_LOG("gaia::mem::mem_free");
+			void addOrFree(void* ptr, size_t GAIA_ROBIN_HOOD_UNUSED(numBytes) /*unused*/) noexcept {
+				GAIA_ROBIN_HOOD_LOG("gaia::mem::mem_free");
 				gaia::mem::mem_free(ptr);
 			}
 		};
@@ -449,7 +449,7 @@ namespace robin_hood {
 		template <typename... U1, typename... U2>
 		// MSVC 2015 produces error "C2476: ‘constexpr’ constructor does not initialize all members"
 		// if this constructor is constexpr
-#if !ROBIN_HOOD(BROKEN_CONSTEXPR)
+#if !GAIA_ROBIN_HOOD(BROKEN_CONSTEXPR)
 		constexpr
 #endif
 				pair(std::piecewise_construct_t /*unused*/, std::tuple<U1...> a, std::tuple<U2...> b) noexcept(noexcept(pair(
@@ -538,26 +538,26 @@ namespace robin_hood {
 		switch (len & 7U) {
 			case 7:
 				h ^= static_cast<uint64_t>(data8[6]) << 48U;
-				ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
+				GAIA_ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
 			case 6:
 				h ^= static_cast<uint64_t>(data8[5]) << 40U;
-				ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
+				GAIA_ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
 			case 5:
 				h ^= static_cast<uint64_t>(data8[4]) << 32U;
-				ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
+				GAIA_ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
 			case 4:
 				h ^= static_cast<uint64_t>(data8[3]) << 24U;
-				ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
+				GAIA_ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
 			case 3:
 				h ^= static_cast<uint64_t>(data8[2]) << 16U;
-				ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
+				GAIA_ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
 			case 2:
 				h ^= static_cast<uint64_t>(data8[1]) << 8U;
-				ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
+				GAIA_ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
 			case 1:
 				h ^= static_cast<uint64_t>(data8[0]);
 				h *= m;
-				ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
+				GAIA_ROBIN_HOOD(FALLTHROUGH); // FALLTHROUGH
 			default:
 				break;
 		}
@@ -597,7 +597,7 @@ namespace robin_hood {
 		}
 	};
 
-#ifdef ROBIN_HOOD_STD_SMARTPOINTERS
+#ifdef GAIA_ROBIN_HOOD_STD_SMARTPOINTERS
 	template <typename T>
 	struct hash<std::unique_ptr<T>> {
 		size_t operator()(std::unique_ptr<T> const& ptr) const noexcept {
@@ -631,7 +631,7 @@ namespace robin_hood {
 		}
 	};
 
-#define ROBIN_HOOD_HASH_INT(T)                                                                                         \
+#define GAIA_ROBIN_HOOD_HASH_INT(T)                                                                                         \
 	template <>                                                                                                          \
 	struct hash<T> {                                                                                                     \
 		size_t operator()(T const& obj) const noexcept {                                                                   \
@@ -644,23 +644,23 @@ namespace robin_hood {
 	#pragma GCC diagnostic ignored "-Wuseless-cast"
 #endif
 	// see https://en.cppreference.com/w/cpp/utility/hash
-	ROBIN_HOOD_HASH_INT(bool);
-	ROBIN_HOOD_HASH_INT(char);
-	ROBIN_HOOD_HASH_INT(signed char);
-	ROBIN_HOOD_HASH_INT(unsigned char);
-	ROBIN_HOOD_HASH_INT(char16_t);
-	ROBIN_HOOD_HASH_INT(char32_t);
-#if ROBIN_HOOD(HAS_NATIVE_WCHART)
-	ROBIN_HOOD_HASH_INT(wchar_t);
+	GAIA_ROBIN_HOOD_HASH_INT(bool);
+	GAIA_ROBIN_HOOD_HASH_INT(char);
+	GAIA_ROBIN_HOOD_HASH_INT(signed char);
+	GAIA_ROBIN_HOOD_HASH_INT(unsigned char);
+	GAIA_ROBIN_HOOD_HASH_INT(char16_t);
+	GAIA_ROBIN_HOOD_HASH_INT(char32_t);
+#if GAIA_ROBIN_HOOD(HAS_NATIVE_WCHART)
+	GAIA_ROBIN_HOOD_HASH_INT(wchar_t);
 #endif
-	ROBIN_HOOD_HASH_INT(short);
-	ROBIN_HOOD_HASH_INT(unsigned short);
-	ROBIN_HOOD_HASH_INT(int);
-	ROBIN_HOOD_HASH_INT(unsigned int);
-	ROBIN_HOOD_HASH_INT(long);
-	ROBIN_HOOD_HASH_INT(long long);
-	ROBIN_HOOD_HASH_INT(unsigned long);
-	ROBIN_HOOD_HASH_INT(unsigned long long);
+	GAIA_ROBIN_HOOD_HASH_INT(short);
+	GAIA_ROBIN_HOOD_HASH_INT(unsigned short);
+	GAIA_ROBIN_HOOD_HASH_INT(int);
+	GAIA_ROBIN_HOOD_HASH_INT(unsigned int);
+	GAIA_ROBIN_HOOD_HASH_INT(long);
+	GAIA_ROBIN_HOOD_HASH_INT(long long);
+	GAIA_ROBIN_HOOD_HASH_INT(unsigned long);
+	GAIA_ROBIN_HOOD_HASH_INT(unsigned long long);
 #if defined(__GNUC__) && !defined(__clang__)
 	#pragma GCC diagnostic pop
 #endif
@@ -767,14 +767,14 @@ namespace robin_hood {
 			class DataNode<M, true> final {
 			public:
 				template <typename... Args>
-				explicit DataNode(M& ROBIN_HOOD_UNUSED(map) /*unused*/, Args&&... args) noexcept(
+				explicit DataNode(M& GAIA_ROBIN_HOOD_UNUSED(map) /*unused*/, Args&&... args) noexcept(
 						noexcept(value_type(GAIA_FWD(args)...))): mData(GAIA_FWD(args)...) {}
 
-				DataNode(M& ROBIN_HOOD_UNUSED(map) /*unused*/, DataNode<M, true>&& n) noexcept(
+				DataNode(M& GAIA_ROBIN_HOOD_UNUSED(map) /*unused*/, DataNode<M, true>&& n) noexcept(
 						std::is_nothrow_move_constructible<value_type>::value): mData(GAIA_MOV(n.mData)) {}
 
 				// doesn't do anything
-				void destroy(M& ROBIN_HOOD_UNUSED(map) /*unused*/) noexcept {}
+				void destroy(M& GAIA_ROBIN_HOOD_UNUSED(map) /*unused*/) noexcept {}
 				void destroyDoNotDeallocate() noexcept {}
 
 				value_type const* operator->() const noexcept {
@@ -838,7 +838,7 @@ namespace robin_hood {
 					::new (static_cast<void*>(mData)) value_type(GAIA_FWD(args)...);
 				}
 
-				DataNode(M& ROBIN_HOOD_UNUSED(map) /*unused*/, DataNode<M, false>&& n) noexcept: mData(GAIA_MOV(n.mData)) {}
+				DataNode(M& GAIA_ROBIN_HOOD_UNUSED(map) /*unused*/, DataNode<M, false>&& n) noexcept: mData(GAIA_MOV(n.mData)) {}
 
 				void destroy(M& map) noexcept {
 					// don't deallocate, just put it into list of datapool.
@@ -1033,7 +1033,7 @@ namespace robin_hood {
 
 				Iter(NodePtr valPtr, uint8_t const* infoPtr) noexcept: mKeyVals(valPtr), mInfo(infoPtr) {}
 
-				Iter(NodePtr valPtr, uint8_t const* infoPtr, fast_forward_tag ROBIN_HOOD_UNUSED(tag) /*unused*/) noexcept:
+				Iter(NodePtr valPtr, uint8_t const* infoPtr, fast_forward_tag GAIA_ROBIN_HOOD_UNUSED(tag) /*unused*/) noexcept:
 						mKeyVals(valPtr), mInfo(infoPtr) {
 					fastForward();
 				}
@@ -1090,7 +1090,7 @@ namespace robin_hood {
 						mKeyVals += sizeof(size_t);
 						GAIA_MSVC_WARNING_POP()
 					}
-#if defined(ROBIN_HOOD_DISABLE_INTRINSICS)
+#if defined(GAIA_ROBIN_HOOD_DISABLE_INTRINSICS)
 					// we know for certain that within the next 8 bytes we'll find a non-zero one.
 					if GAIA_UNLIKELY (0U == detail::unaligned_load<uint32_t>(mInfo)) {
 						mInfo += 4;
@@ -1106,9 +1106,9 @@ namespace robin_hood {
 					}
 #else
 	#if GAIA_LITTLE_ENDIAN
-					auto inc = ROBIN_HOOD_COUNT_TRAILING_ZEROES(n) / 8;
+					auto inc = GAIA_ROBIN_HOOD_COUNT_TRAILING_ZEROES(n) / 8;
 	#else
-					auto inc = ROBIN_HOOD_COUNT_LEADING_ZEROES(n) / 8;
+					auto inc = GAIA_ROBIN_HOOD_COUNT_LEADING_ZEROES(n) / 8;
 	#endif
 					mInfo += inc;
 					mKeyVals += inc;
@@ -1224,7 +1224,7 @@ namespace robin_hood {
 			}
 
 			void cloneData(const Table& o) {
-				Cloner<Table, IsFlat && ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(Node)>()(o, *this);
+				Cloner<Table, IsFlat && GAIA_ROBIN_HOOD_IS_TRIVIALLY_COPYABLE(Node)>()(o, *this);
 			}
 
 			// inserts a keyval that is guaranteed to be new, e.g. when the hashmap is resized.
@@ -1277,7 +1277,7 @@ namespace robin_hood {
 			using const_iterator = Iter<true>;
 
 			Table() noexcept(noexcept(Hash()) && noexcept(KeyEqual())): WHash(), WKeyEqual() {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				GAIA_ASSERT(gaia::CheckEndianess());
 			}
 
@@ -1287,26 +1287,26 @@ namespace robin_hood {
 			// because everybody points to DummyInfoByte::b. parameter bucket_count is dictated by the
 			// standard, but we can ignore it.
 			explicit Table(
-					size_t ROBIN_HOOD_UNUSED(bucket_count) /*unused*/, const Hash& h = Hash{},
+					size_t GAIA_ROBIN_HOOD_UNUSED(bucket_count) /*unused*/, const Hash& h = Hash{},
 					const KeyEqual& equal = KeyEqual{}) noexcept(noexcept(Hash(h)) && noexcept(KeyEqual(equal))):
 					WHash(h), WKeyEqual(equal) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				GAIA_ASSERT(gaia::CheckEndianess());
 			}
 
 			template <typename Iter>
 			Table(
-					Iter first, Iter last, size_t ROBIN_HOOD_UNUSED(bucket_count) /*unused*/ = 0, const Hash& h = Hash{},
+					Iter first, Iter last, size_t GAIA_ROBIN_HOOD_UNUSED(bucket_count) /*unused*/ = 0, const Hash& h = Hash{},
 					const KeyEqual& equal = KeyEqual{}): WHash(h), WKeyEqual(equal) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				GAIA_ASSERT(gaia::CheckEndianess());
 				insert(first, last);
 			}
 
 			Table(
-					std::initializer_list<value_type> initlist, size_t ROBIN_HOOD_UNUSED(bucket_count) /*unused*/ = 0,
+					std::initializer_list<value_type> initlist, size_t GAIA_ROBIN_HOOD_UNUSED(bucket_count) /*unused*/ = 0,
 					const Hash& h = Hash{}, const KeyEqual& equal = KeyEqual{}): WHash(h), WKeyEqual(equal) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				GAIA_ASSERT(gaia::CheckEndianess());
 				insert(initlist.begin(), initlist.end());
 			}
@@ -1314,7 +1314,7 @@ namespace robin_hood {
 			Table(Table&& o) noexcept:
 					WHash(GAIA_MOV(static_cast<WHash&>(o))), WKeyEqual(GAIA_MOV(static_cast<WKeyEqual&>(o))),
 					DataPool(GAIA_MOV(static_cast<DataPool&>(o))) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				if (o.mMask) {
 					mHashMultiplier = GAIA_MOV(o.mHashMultiplier);
 					mKeyVals = GAIA_MOV(o.mKeyVals);
@@ -1330,7 +1330,7 @@ namespace robin_hood {
 			}
 
 			Table& operator=(Table&& o) noexcept {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				if (&o != this) {
 					if (o.mMask) {
 						// only move stuff if the other map actually has some data
@@ -1360,7 +1360,7 @@ namespace robin_hood {
 			Table(const Table& o):
 					WHash(static_cast<const WHash&>(o)), WKeyEqual(static_cast<const WKeyEqual&>(o)),
 					DataPool(static_cast<const DataPool&>(o)) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				if (!o.empty()) {
 					// not empty: create an exact copy. it is also possible to just iterate through all
 					// elements and insert them, but copying is probably faster.
@@ -1368,7 +1368,7 @@ namespace robin_hood {
 					auto const numElementsWithBuffer = calcNumElementsWithBuffer(o.mMask + 1);
 					auto const numBytesTotal = calcNumBytesTotal(numElementsWithBuffer);
 
-					ROBIN_HOOD_LOG("gaia::mem::mem_alloc %zu = calcNumBytesTotal(%zu)", numBytesTotal, numElementsWithBuffer);
+					GAIA_ROBIN_HOOD_LOG("gaia::mem::mem_alloc %zu = calcNumBytesTotal(%zu)", numBytesTotal, numElementsWithBuffer);
 					mHashMultiplier = o.mHashMultiplier;
 					mKeyVals = static_cast<Node*>(detail::assertNotNull<std::bad_alloc>(gaia::mem::mem_alloc(numBytesTotal)));
 					// no need for calloc because clonData does memcpy
@@ -1386,7 +1386,7 @@ namespace robin_hood {
 			// Not sure why clang-tidy thinks this doesn't handle self assignment, it does
 			// NOLINTNEXTLINE(bugprone-unhandled-self-assignment,cert-oop54-cpp)
 			Table& operator=(Table const& o) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				if (&o == this) {
 					// prevent assigning of itself
 					return *this;
@@ -1418,13 +1418,13 @@ namespace robin_hood {
 					// no luck: we don't have the same array size allocated, so we need to realloc.
 					if (0 != mMask) {
 						// only deallocate if we actually have data!
-						ROBIN_HOOD_LOG("gaia::mem::mem_free");
+						GAIA_ROBIN_HOOD_LOG("gaia::mem::mem_free");
 						gaia::mem::mem_free(mKeyVals);
 					}
 
 					auto const numElementsWithBuffer = calcNumElementsWithBuffer(o.mMask + 1);
 					auto const numBytesTotal = calcNumBytesTotal(numElementsWithBuffer);
-					ROBIN_HOOD_LOG("gaia::mem::mem_alloc %zu = calcNumBytesTotal(%zu)", numBytesTotal, numElementsWithBuffer);
+					GAIA_ROBIN_HOOD_LOG("gaia::mem::mem_alloc %zu = calcNumBytesTotal(%zu)", numBytesTotal, numElementsWithBuffer);
 					mKeyVals = static_cast<Node*>(detail::assertNotNull<std::bad_alloc>(gaia::mem::mem_alloc(numBytesTotal)));
 
 					// no need for calloc here because cloneData performs a memcpy.
@@ -1447,14 +1447,14 @@ namespace robin_hood {
 
 			// Swaps everything between the two maps.
 			void swap(Table& o) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				using gaia::core::swap;
 				swap(o, *this);
 			}
 
 			// Clears all data, without resizing.
 			void clear() {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				if (empty()) {
 					// don't do anything! also important because we don't want to write to
 					// DummyInfoByte::b, even though we would just write 0 to it.
@@ -1475,13 +1475,13 @@ namespace robin_hood {
 
 			// Destroys the map and all it's contents.
 			~Table() {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				destroy();
 			}
 
 			// Checks if both tables contain the same entries. Order is irrelevant.
 			bool operator==(const Table& other) const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				if (other.size() != size()) {
 					return false;
 				}
@@ -1495,13 +1495,13 @@ namespace robin_hood {
 			}
 
 			bool operator!=(const Table& other) const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				return !operator==(other);
 			}
 
 			template <typename Q = mapped_type>
 			typename std::enable_if<!std::is_void<Q>::value, Q&>::type operator[](const key_type& key) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				auto idxAndState = insertKeyPrepareEmptySpot(key);
 				switch (idxAndState.second) {
 					case InsertionState::key_found:
@@ -1526,7 +1526,7 @@ namespace robin_hood {
 
 			template <typename Q = mapped_type>
 			typename std::enable_if<!std::is_void<Q>::value, Q&>::type operator[](key_type&& key) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				auto idxAndState = insertKeyPrepareEmptySpot(key);
 				switch (idxAndState.second) {
 					case InsertionState::key_found:
@@ -1565,7 +1565,7 @@ namespace robin_hood {
 
 			template <typename... Args>
 			std::pair<iterator, bool> emplace(Args&&... args) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				Node n{*this, GAIA_FWD(args)...};
 				auto idxAndState = insertKeyPrepareEmptySpot(getFirstConst(n));
 				switch (idxAndState.second) {
@@ -1700,7 +1700,7 @@ namespace robin_hood {
 			}
 
 			std::pair<iterator, bool> insert(const value_type& keyval) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				return emplace(keyval);
 			}
 
@@ -1720,7 +1720,7 @@ namespace robin_hood {
 
 			// Returns 1 if key is found, 0 otherwise.
 			GAIA_NODISCARD size_t count(const key_type& key) const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				auto kv = mKeyVals + findIdx(key);
 				if (kv != reinterpret_cast_no_cast_align_warning<Node*>(mInfo)) {
 					return 1;
@@ -1730,7 +1730,7 @@ namespace robin_hood {
 
 			template <typename OtherKey, typename Self_ = Self>
 			GAIA_NODISCARD typename std::enable_if<Self_::is_transparent, size_t>::type count(const OtherKey& key) const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				auto kv = mKeyVals + findIdx(key);
 				if (kv != reinterpret_cast_no_cast_align_warning<Node*>(mInfo)) {
 					return 1;
@@ -1751,10 +1751,10 @@ namespace robin_hood {
 			// Throws std::out_of_range if element cannot be found
 			template <typename Q = mapped_type>
 			GAIA_NODISCARD typename std::enable_if<!std::is_void<Q>::value, Q&>::type at(key_type const& key) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				auto kv = mKeyVals + findIdx(key);
 				if (kv == reinterpret_cast_no_cast_align_warning<Node*>(mInfo)) {
-					doThrow<ROBIN_HOOD_STD_OUT_OF_RANGE>("key not found");
+					doThrow<GAIA_ROBIN_HOOD_STD_OUT_OF_RANGE>("key not found");
 				}
 				return kv->getSecond();
 			}
@@ -1763,23 +1763,23 @@ namespace robin_hood {
 			// Throws std::out_of_range if element cannot be found
 			template <typename Q = mapped_type>
 			GAIA_NODISCARD typename std::enable_if<!std::is_void<Q>::value, Q const&>::type at(key_type const& key) const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				auto kv = mKeyVals + findIdx(key);
 				if (kv == reinterpret_cast_no_cast_align_warning<Node*>(mInfo)) {
-					doThrow<ROBIN_HOOD_STD_OUT_OF_RANGE>("key not found");
+					doThrow<GAIA_ROBIN_HOOD_STD_OUT_OF_RANGE>("key not found");
 				}
 				return kv->getSecond();
 			}
 
 			GAIA_NODISCARD const_iterator find(const key_type& key) const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				const size_t idx = findIdx(key);
 				return const_iterator{mKeyVals + idx, mInfo + idx};
 			}
 
 			template <typename OtherKey>
 			GAIA_NODISCARD const_iterator find(const OtherKey& key, is_transparent_tag /*unused*/) const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				const size_t idx = findIdx(key);
 				return const_iterator{mKeyVals + idx, mInfo + idx};
 			}
@@ -1787,44 +1787,44 @@ namespace robin_hood {
 			template <typename OtherKey, typename Self_ = Self>
 			GAIA_NODISCARD typename std::enable_if<Self_::is_transparent, const_iterator>::type
 			find(const OtherKey& key) const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				const size_t idx = findIdx(key);
 				return const_iterator{mKeyVals + idx, mInfo + idx};
 			}
 
 			GAIA_NODISCARD iterator find(const key_type& key) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				const size_t idx = findIdx(key);
 				return iterator{mKeyVals + idx, mInfo + idx};
 			}
 
 			template <typename OtherKey>
 			GAIA_NODISCARD iterator find(const OtherKey& key, is_transparent_tag /*unused*/) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				const size_t idx = findIdx(key);
 				return iterator{mKeyVals + idx, mInfo + idx};
 			}
 
 			template <typename OtherKey, typename Self_ = Self>
 			GAIA_NODISCARD typename std::enable_if<Self_::is_transparent, iterator>::type find(const OtherKey& key) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				const size_t idx = findIdx(key);
 				return iterator{mKeyVals + idx, mInfo + idx};
 			}
 
 			GAIA_NODISCARD iterator begin() {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				if (empty()) {
 					return end();
 				}
 				return iterator(mKeyVals, mInfo, fast_forward_tag{});
 			}
 			GAIA_NODISCARD const_iterator begin() const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				return cbegin();
 			}
 			GAIA_NODISCARD const_iterator cbegin() const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				if (empty()) {
 					return cend();
 				}
@@ -1832,22 +1832,22 @@ namespace robin_hood {
 			}
 
 			GAIA_NODISCARD iterator end() {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				// no need to supply valid info pointer: end() must not be dereferenced, and only node
 				// pointer is compared.
 				return iterator{reinterpret_cast_no_cast_align_warning<Node*>(mInfo), nullptr};
 			}
 			GAIA_NODISCARD const_iterator end() const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				return cend();
 			}
 			GAIA_NODISCARD const_iterator cend() const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				return const_iterator{reinterpret_cast_no_cast_align_warning<Node*>(mInfo), nullptr};
 			}
 
 			iterator erase(const_iterator pos) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				// its safe to perform const cast here
 				// NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
 				return erase(iterator{const_cast<Node*>(pos.mKeyVals), const_cast<uint8_t*>(pos.mInfo)});
@@ -1855,7 +1855,7 @@ namespace robin_hood {
 
 			// Erases element at pos, returns iterator to the next element.
 			iterator erase(iterator pos) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				// we assume that pos always points to a valid entry, and not end().
 				auto const idx = static_cast<size_t>(pos.mKeyVals - mKeyVals);
 
@@ -1872,7 +1872,7 @@ namespace robin_hood {
 			}
 
 			size_t erase(const key_type& key) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				size_t idx{};
 				InfoType info{};
 				keyToIdx(key, &idx, &info);
@@ -1908,7 +1908,7 @@ namespace robin_hood {
 			// If possible reallocates the map to a smaller one. This frees the underlying table.
 			// Does not do anything if load_factor is too large for decreasing the table's size.
 			void compact() {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				auto newSize = InitialNumElements;
 				while (calcMaxNumElementsAllowed(newSize) < mNumElements && newSize != 0) {
 					newSize *= 2;
@@ -1917,7 +1917,7 @@ namespace robin_hood {
 					throwOverflowError();
 				}
 
-				ROBIN_HOOD_LOG("newSize > mMask + 1: %zu > %zu + 1", newSize, mMask);
+				GAIA_ROBIN_HOOD_LOG("newSize > mMask + 1: %zu > %zu + 1", newSize, mMask);
 
 				// only actually do anything when the new size is bigger than the old one. This prevents to
 				// continuously allocate for each reserve() call.
@@ -1997,33 +1997,33 @@ namespace robin_hood {
 			}
 
 			GAIA_NODISCARD size_type size() const noexcept {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				return mNumElements;
 			}
 
 			GAIA_NODISCARD size_type max_size() const noexcept {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				return static_cast<size_type>(-1);
 			}
 
 			GAIA_NODISCARD bool empty() const noexcept {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				return 0 == mNumElements;
 			}
 
 			GAIA_NODISCARD float max_load_factor() const noexcept {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				return MaxLoadFactor100 / 100.0f;
 			}
 
 			// Average number of elements per bucket. Since we allow only 1 per bucket
 			GAIA_NODISCARD float load_factor() const noexcept {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				return static_cast<float>(size()) / static_cast<float>(mMask + 1);
 			}
 
 			GAIA_NODISCARD size_t mask() const noexcept {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				return mMask;
 			}
 
@@ -2049,7 +2049,7 @@ namespace robin_hood {
 
 			// calculation only allowed for 2^n values
 			GAIA_NODISCARD size_t calcNumBytesTotal(size_t numElements) const {
-#if ROBIN_HOOD(BITNESS) == 64
+#if GAIA_ROBIN_HOOD(BITNESS) == 64
 				return (numElements * sizeof(Node)) + calcNumBytesInfo(numElements);
 #else
 				// make sure we're doing 64bit operations, so we are at least safe against 32bit overflows.
@@ -2070,19 +2070,19 @@ namespace robin_hood {
 		private:
 			template <typename Q = mapped_type>
 			GAIA_NODISCARD typename std::enable_if<!std::is_void<Q>::value, bool>::type has(const value_type& e) const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				auto it = find(e.first);
 				return it != end() && it->second == e.second;
 			}
 
 			template <typename Q = mapped_type>
 			GAIA_NODISCARD typename std::enable_if<std::is_void<Q>::value, bool>::type has(const value_type& e) const {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				return find(e) != end();
 			}
 
 			void reserve(size_t c, bool forceRehash) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				auto const minElementsAllowed = gaia::core::get_max(c, mNumElements);
 				auto newSize = InitialNumElements;
 				while (calcMaxNumElementsAllowed(newSize) < minElementsAllowed && newSize != 0) {
@@ -2092,7 +2092,7 @@ namespace robin_hood {
 					throwOverflowError();
 				}
 
-				ROBIN_HOOD_LOG("newSize > mMask + 1: %zu > %zu + 1", newSize, mMask);
+				GAIA_ROBIN_HOOD_LOG("newSize > mMask + 1: %zu > %zu + 1", newSize, mMask);
 
 				// only actually do anything when the new size is bigger than the old one. This prevents to
 				// continuously allocate for each reserve() call.
@@ -2105,7 +2105,7 @@ namespace robin_hood {
 			// only works if numBuckets if power of two
 			// True on success, false otherwise
 			void rehashPowerOfTwo(size_t numBuckets, bool forceFree) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 
 				Node* const oldKeyVals = mKeyVals;
 				uint8_t const* const oldInfo = mInfo;
@@ -2140,7 +2140,7 @@ namespace robin_hood {
 			}
 
 			[[noreturn]] GAIA_NOINLINE void throwOverflowError() const {
-#if ROBIN_HOOD(HAS_EXCEPTIONS)
+#if GAIA_ROBIN_HOOD(HAS_EXCEPTIONS)
 				throw std::overflow_error("robin_hood::map overflow");
 #else
 				abort();
@@ -2149,7 +2149,7 @@ namespace robin_hood {
 
 			template <typename OtherKey, typename... Args>
 			std::pair<iterator, bool> try_emplace_impl(OtherKey&& key, Args&&... args) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				auto idxAndState = insertKeyPrepareEmptySpot(key);
 				switch (idxAndState.second) {
 					case InsertionState::key_found:
@@ -2179,7 +2179,7 @@ namespace robin_hood {
 
 			template <typename OtherKey>
 			prepared_insert prepare_insert_impl(OtherKey&& key) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 
 				for (int i = 0; i < 256; ++i) {
 					if GAIA_UNLIKELY (mNumElements >= mMaxNumElementsAllowed) {
@@ -2231,7 +2231,7 @@ namespace robin_hood {
 
 			template <typename OtherKey, typename Mapped>
 			std::pair<iterator, bool> insertOrAssignImpl(OtherKey&& key, Mapped&& obj) {
-				ROBIN_HOOD_TRACE("%p", this);
+				GAIA_ROBIN_HOOD_TRACE("%p", this);
 				auto idxAndState = insertKeyPrepareEmptySpot(key);
 				switch (idxAndState.second) {
 					case InsertionState::key_found:
@@ -2270,7 +2270,7 @@ namespace robin_hood {
 				// malloc & zero mInfo. Faster than calloc everything.
 				auto const numBytesTotal = calcNumBytesTotal(numElementsWithBuffer);
 
-				ROBIN_HOOD_LOG("gaia::mem::mem_alloc %zu = calcNumBytesTotal(%zu)", numBytesTotal, numElementsWithBuffer);
+				GAIA_ROBIN_HOOD_LOG("gaia::mem::mem_alloc %zu = calcNumBytesTotal(%zu)", numBytesTotal, numElementsWithBuffer);
 				mKeyVals = reinterpret_cast<Node*>(detail::assertNotNull<std::bad_alloc>(gaia::mem::mem_alloc(numBytesTotal)));
 				mInfo = reinterpret_cast<uint8_t*>(mKeyVals + numElementsWithBuffer);
 				std::memset(mInfo, 0, numBytesTotal - (numElementsWithBuffer * sizeof(Node)));
@@ -2340,7 +2340,7 @@ namespace robin_hood {
 			}
 
 			bool try_increase_info() {
-				ROBIN_HOOD_LOG(
+				GAIA_ROBIN_HOOD_LOG(
 						"mInfoInc %zu, numElements=%zu, maxNumElementsAllowed=%zu", mInfoInc, mNumElements,
 						calcMaxNumElementsAllowed(mMask + 1));
 				if (mInfoInc <= 2) {
@@ -2380,7 +2380,7 @@ namespace robin_hood {
 					return true;
 				}
 
-				ROBIN_HOOD_LOG(
+				GAIA_ROBIN_HOOD_LOG(
 						"mNumElements=%zu, maxNumElementsAllowed=%zu, load=%f", mNumElements, maxNumElementsAllowed,
 						(static_cast<double>(mNumElements) * 100.0 / (static_cast<double>(mMask) + 1)))
 
@@ -2416,7 +2416,7 @@ namespace robin_hood {
 				// reports a compile error: attempt to free a non-heap object 'fm'
 				// [-Werror=free-nonheap-object]
 				if (mKeyVals != reinterpret_cast_no_cast_align_warning<Node*>(&mMask)) {
-					ROBIN_HOOD_LOG("gaia::mem::mem_free");
+					GAIA_ROBIN_HOOD_LOG("gaia::mem::mem_free");
 					gaia::mem::mem_free(mKeyVals);
 				}
 			}
@@ -2486,6 +2486,6 @@ namespace robin_hood {
 					std::is_nothrow_move_assignable<Key>::value,
 			MaxLoadFactor100, Key, void, Hash, KeyEqual>;
 
-} // namespace robin_hood
+} // namespace gaia::robin_hood
 
 #endif

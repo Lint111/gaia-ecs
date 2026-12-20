@@ -22,10 +22,10 @@ namespace {
 	};
 } // namespace
 
-// robin_hood::detail::has_hash selects the direct-hash path, which reads a hash DATA member.
-static_assert(robin_hood::detail::has_hash<KeyHashMember>::value, "a hash data member must be detected");
-static_assert(!robin_hood::detail::has_hash<KeyHashMethod>::value, "a hash() method must not be detected");
-static_assert(!robin_hood::detail::has_hash<KeyNoHash>::value, "a key without hash must not be detected");
+// gaia::robin_hood::detail::has_hash selects the direct-hash path, which reads a hash DATA member.
+static_assert(gaia::robin_hood::detail::has_hash<KeyHashMember>::value, "a hash data member must be detected");
+static_assert(!gaia::robin_hood::detail::has_hash<KeyHashMethod>::value, "a hash() method must not be detected");
+static_assert(!gaia::robin_hood::detail::has_hash<KeyNoHash>::value, "a key without hash must not be detected");
 
 int main() {
 	// All checks are compile-time.

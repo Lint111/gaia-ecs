@@ -118,7 +118,7 @@ TEST_CASE("calculate_hash64 reads every byte as unsigned") {
 #if GAIA_ECS_HASH == GAIA_ECS_HASH_MURMUR2A
 		// The compile-time MurmurHash64A agrees with the runtime one robin_hood hashes bytes with,
 		// which leaves out the final mix for its tables to apply.
-		uint64_t murmur = (uint64_t)robin_hood::hash_bytes(bytes, len) * 0xc6a4a7935bd1e995ULL;
+		uint64_t murmur = (uint64_t)gaia::robin_hood::hash_bytes(bytes, len) * 0xc6a4a7935bd1e995ULL;
 		murmur ^= murmur >> 47;
 		CHECK(hash == murmur);
 #endif
