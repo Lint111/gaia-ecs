@@ -61014,13 +61014,13 @@ namespace gaia {
 						},
 						// SortBy
 						[](QuerySerBuffer& buffer, QueryCtx& ctx) {
-							QueryCmd_SortBy cmd;
+							QueryCmd_SortBy cmd{};
 							ser::load(buffer, cmd);
 							cmd.exec(ctx);
 						},
 						// GroupBy
 						[](QuerySerBuffer& buffer, QueryCtx& ctx) {
-							QueryCmd_GroupBy cmd;
+							QueryCmd_GroupBy cmd{};
 							ser::load(buffer, cmd);
 							cmd.exec(ctx);
 						},
