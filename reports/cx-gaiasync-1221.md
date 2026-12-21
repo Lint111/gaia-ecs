@@ -89,9 +89,12 @@ All build and test commands were run through `/home/liory/.local/bin/with-test-l
 - Legacy v6 serialization regression: 1 case, 18 assertions.
 - `single_include/gaia.h` regenerated with `./make_single_header.sh` and committed.
 
-An earlier full Release run hung in `Multithreading - Active wait keeps a completed job slot from being reused`. The test belonged to the dropped old job-slot patch (`4bd1b3cb`), so it was removed while retaining the current arena teardown regression. The rebuilt full Release and Debug suites then completed green. No performance improvement claim is made; no A/B benchmark was run.
+Deleted-test evidence (review round 2; witnesses run on upstream main 5bc03ef3 and on this tree, 30 s timeout, queue-wrapped):
 
-No upstream/main-only hang or failure was observed, and no separate upstream/main baseline rate is claimed. The recorded hang was on the rebased tree and was eliminated by removing the obsolete test from the dropped patch.
+- `Multithreading - Active wait keeps a completed job slot from being reused`: stays deleted. The same test body HANGS (timeout rc=124, never reaches the helper job) on upstream main 5bc03ef3 itself and on this tree, and passes on the pre-sync fork. It belongs to the dropped fork patch `4bd1b3cb` (retain job slots while waits are active). FINDING: on upstream, an external thread waiting on a Background-flag job does not run queued normal-priority jobs (witness: 1 background worker, 0 normal workers, `tp.wait(bgHandle)` from an external thread with a normal job queued hangs; the same wait on a normal job runs the queued work and passes). No consumer depends on it: undertow, VIXEN and Yeroket-Fantasy use no `sched_background` / `set_background_workers`; undertow only does `pool.wait(pool.sched_par(...))` and `set_max_workers(workers + 1, workers)`.
+- `Multithreading - A main-thread wait wakes when its queue gains work`: restored without the fork-only `s_testBeforeWaitForWork` hook (absent upstream). The prerequisite is released from a helper thread after 200 ms and a 3 s watchdog detects a missed wake. Passes on upstream main (witness) and on this tree in Release and Debug.
+
+The GCC15 `-Wno-interference-size` configure override is still needed for Release/Debug builds; it is not added to the repository and is resolved by lane gaiawarnfix1-r4.
 
 ## Federation witness
 
