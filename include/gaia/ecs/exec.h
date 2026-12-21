@@ -951,7 +951,7 @@ namespace gaia {
 				m_pQueryData = &queryInfo.ctx().data;
 				// A rejected query prepares no work; validate once before any matching or plan selection.
 				if (!query.prepare_query(queryInfo))
-					return QueryJobStatus::Empty;
+					return QueryJobStatus::Rejected;
 				query.match_all_validated(queryInfo);
 				query.sync_uncached_caches(queryInfo);
 				const auto plan = query.prepare_query_plan(queryInfo, desc.constraints);
@@ -1094,7 +1094,8 @@ namespace gaia {
 			//! Prepares matching chunk/row batches for `Iter&` execution or chunk inspection.
 			//! \param query Query to snapshot.
 			//! \param desc Optional row-enablement constraints and explicit work order.
-			//! \return QueryJobStatus::Ready when batches matched, or QueryJobStatus::Empty when none matched.
+			//! \return QueryJobStatus::Ready when batches matched, QueryJobStatus::Empty when none matched, or
+			//!         QueryJobStatus::Rejected when the query itself is invalid.
 			//! \warning Coordinator-only. Keep \a query and its World structurally unchanged until workers finish.
 			QueryJobStatus prepare(Query& query, QueryPrepareDesc desc = {}) {
 				return prepare_inter(query, desc, nullptr, 0, nullptr);
@@ -1105,7 +1106,7 @@ namespace gaia {
 			//! \tparam Func Typed callback type (e.g. `void(Position&, const Velocity&)`).
 			//! \param query Query to snapshot.
 			//! \param desc Optional row-enablement constraints and explicit work order.
-			//! \return QueryJobStatus::Ready, QueryJobStatus::Empty, or QueryJobStatus::MissingOverride.
+			//! \return QueryJobStatus::Ready, QueryJobStatus::Empty, QueryJobStatus::Rejected, or QueryJobStatus::MissingOverride.
 			//! \warning Coordinator-only. Keep \a query and its World structurally unchanged until workers finish.
 			template <typename Func>
 			QueryJobStatus prepare_typed(Query& query, QueryPrepareDesc desc = {}) {

@@ -1908,7 +1908,7 @@ namespace gaia {
 				// A rejected query prepares no work in any mode.
 				if (!prepare_query(queryInfo)) {
 					if (status != nullptr)
-						*status = QueryJobStatus::Empty;
+						*status = QueryJobStatus::Rejected;
 					return {};
 				}
 

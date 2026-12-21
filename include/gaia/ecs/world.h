@@ -20488,7 +20488,8 @@ namespace gaia {
 						job.dep(pending[depIdx].job);
 					pending.emplace_back(systemEntity, GAIA_MOV(job));
 				} else {
-					GAIA_ASSERT(status == QueryJobStatus::Empty || status == QueryJobStatus::Ready);
+					GAIA_ASSERT(
+							status == QueryJobStatus::Empty || status == QueryJobStatus::Ready || status == QueryJobStatus::Rejected);
 				}
 
 				return true;
