@@ -68,6 +68,12 @@ TEST_CASE("Query - validity funnel precedes every selector") {
 					job.submit();
 					job.wait();
 				});
+				rejects_at_entry([&]() {
+					ecs::QueryJobStatus status = ecs::QueryJobStatus::Ready;
+					auto job = query.job(typed, mode, &status);
+					CHECK_FALSE(job.valid());
+					CHECK(status == ecs::QueryJobStatus::Rejected);
+				});
 				ecs::TypedQueryExecState state{};
 				ecs::Query::TypedQueryErasedOps ops{};
 				rejects_at_entry([&]() { query.each_typed_erased(mode, &visited, state, ops); });
@@ -87,7 +93,7 @@ TEST_CASE("Query - validity funnel precedes every selector") {
 			rejects_at_entry([&]() { query.groups(groups, true); });
 			CHECK(groups.empty());
 			ecs::QueryWork work;
-			rejects_at_entry([&]() { CHECK(work.prepare(query) == ecs::QueryJobStatus::Empty); });
+			rejects_at_entry([&]() { CHECK(work.prepare(query) == ecs::QueryJobStatus::Rejected); });
 			CHECK(work.empty());
 			auto& info = query.fetch();
 			const auto& ec = ecs::fetch(wld, entity);
@@ -110,6 +116,20 @@ TEST_CASE("Query - validity funnel precedes every selector") {
 			CHECK(visited == 0);
 		}
 	}
+}
+
+TEST_CASE("Query - valid empty query reports Empty, not Rejected") {
+	TestWorld twld;
+	auto query = wld.query();
+	query.all(wld.add());
+	CHECK(query.valid());
+	auto typed = []() {};
+	ecs::QueryJobStatus status = ecs::QueryJobStatus::Ready;
+	auto job = query.job(typed, ecs::QueryExecType::Default, &status);
+	CHECK_FALSE(job.valid());
+	CHECK(status == ecs::QueryJobStatus::Empty);
+	ecs::QueryWork work;
+	CHECK(work.prepare(query) == ecs::QueryJobStatus::Empty);
 }
 
 TEST_CASE("Observer - validity funnel rejects over-capacity seed shapes") {

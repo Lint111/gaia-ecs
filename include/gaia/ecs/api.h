@@ -31,7 +31,9 @@ namespace gaia {
 			//! The installed ecs::Sched lacks required deferred callbacks.
 			UnsupportedScheduler,
 			//! A writable typed inherited component lacked a preexisting local override.
-			MissingOverride
+			MissingOverride,
+			//! The query was rejected as invalid (for example it exceeds the term limit); distinct from Empty.
+			Rejected
 		};
 
 		// Component API
