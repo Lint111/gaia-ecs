@@ -89,10 +89,10 @@ int main() {
 			return 15;
 	}
 
-	// Aggregates exceeding StructToTupleMaxTypes or non-aggregates register safely with 0 auto-fields.
+	// Aggregates up to StructToTupleMaxTypes are reflected; non-aggregates register safely with 0 auto-fields.
 	{
 		const auto& itemBig = w.add<Big16>();
-		if (itemBig.has_fields())
+		if (!itemBig.has_fields() || itemBig.field(15) == nullptr || itemBig.field(16) != nullptr)
 			return 11;
 
 		const auto& itemNonAgg = w.add<NonAgg>();

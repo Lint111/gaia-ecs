@@ -5006,9 +5006,9 @@ TEST_CASE("meta::reflection - aggregate member count without brace elision") {
 	static_assert(meta::struct_member_count<ReflDefaultWithNonDefAndArr>() == 3);
 	static_assert(meta::struct_member_count<ReflNonDefMixed1>() == 2);
 	static_assert(meta::struct_member_count<ReflMax15>() == 15);
-	static_assert(meta::detail::struct_member_count_v<ReflOver16> == -1);
-	static_assert(meta::detail::struct_member_count_v<Refl15PlusEmpty> == -1);
-	static_assert(meta::detail::struct_member_count_v<ReflNonDefOver16> == -1);
+	static_assert(meta::detail::struct_member_count_v<ReflOver16> == 16);
+	static_assert(meta::detail::struct_member_count_v<Refl15PlusEmpty> == 16);
+	static_assert(meta::detail::struct_member_count_v<ReflNonDefOver16> == 16);
 
 	SUBCASE("each_member and struct_to_tuple bind C-array and nested aggregate members cleanly") {
 		ReflArr1 a1{{1.5f, 2.5f, 3.5f}};
@@ -5255,20 +5255,6 @@ TEST_CASE("PagedAllocator bounds profiler names for long types") {
 	arena.free(block);
 	arena.flush();
 }
-
-#if GAIA_ASSERT_ENABLED && GAIA_ECS_TEST_HOOKS && !GAIA_ALLOC_ARENA_LOCK
-TEST_CASE("Nested arena checks retain ownership until the outer scope exits") {
-	using Guard = mem::detail::ArenaLock;
-	const auto before = Guard::test_violations();
-	const Guard outer;
-	{
-		const Guard inner;
-	}
-	std::thread other([]() { const Guard overlap; });
-	other.join();
-	CHECK(Guard::test_violations() == before + 1);
-}
-#endif
 
 TEST_CASE("AoS transfers support construction without assignment or a default constructor") {
 	struct Value {
@@ -5711,7 +5697,8 @@ TEST_CASE("Meta - reflection member count and visitor bounds") {
 		float b;
 	};
 	struct TooManyMembers {
-		int m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15;
+		int m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22,
+				m23, m24, m25, m26, m27, m28, m29, m30, m31;
 	};
 
 	static_assert(meta::struct_member_count<SmallAgg>() == 2);

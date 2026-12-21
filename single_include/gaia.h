@@ -5155,7 +5155,6 @@ namespace gaia {
 				if constexpr (std::is_empty_v<T>) {
 					return 0;
 				} else {
-					constexpr int MaxSupported = 31;
 					constexpr int FastMaxSupported = 15;
 					// Fast path for default-constructible aggregates: binary search with `{}` takes
 					// 4-5 probes, avoids brace elision, and instantiates zero conversion operators.
@@ -5218,7 +5217,7 @@ namespace gaia {
 		//----------------------------------------------------------------------
 
 		//! The number of bits necessary to fit the maximum supported number of members in a struct
-		static constexpr uint32_t StructToTupleMaxTypes_Bits = 4;
+		static constexpr uint32_t StructToTupleMaxTypes_Bits = 5;
 		//! Maximum aggregate member count supported by the reflection helpers.
 		static constexpr uint32_t StructToTupleMaxTypes = (1 << StructToTupleMaxTypes_Bits) - 1;
 
@@ -5361,7 +5360,73 @@ namespace gaia {
 			if constexpr (Count == 0) {
 				visitor();
 			} else if constexpr (Count > 15) {
-				return std::apply(GAIA_FWD(visitor), struct_to_tuple(object));
+				if constexpr (Count == 31) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22,
+							p23, p24, p25, p26, p27, p28, p29, p30, p31] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22,
+							p23, p24, p25, p26, p27, p28, p29, p30, p31);
+				} else if constexpr (Count == 30) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27, p28, p29, p30] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27, p28, p29, p30);
+				} else if constexpr (Count == 29) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27, p28, p29] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27, p28, p29);
+				} else if constexpr (Count == 28) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27, p28] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27, p28);
+				} else if constexpr (Count == 27) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27);
+				} else if constexpr (Count == 26) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26);
+				} else if constexpr (Count == 25) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25);
+				} else if constexpr (Count == 24) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24);
+				} else if constexpr (Count == 23) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23);
+				} else if constexpr (Count == 22) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22);
+				} else if constexpr (Count == 21) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21);
+				} else if constexpr (Count == 20) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20);
+				} else if constexpr (Count == 19) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19);
+				} else if constexpr (Count == 18) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18);
+				} else if constexpr (Count == 17) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17);
+				} else {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16);
+				}
 			} else if constexpr (Count == 15) {
 				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15] = object;
 				return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15);
@@ -31569,10 +31634,7 @@ namespace gaia {
 			//! \param handle Callback handle.
 			//! \param args Arguments forwarded to the callback.
 			void invoke_parallel_callback(ParallelCallbackHandle handle, const JobArgs& args) {
-<<<<<<< HEAD
 				//! A live reference pins the payload. Other slots may change the page's occupancy mask.
-=======
->>>>>>> 120862b6 (fix(mt): access pinned parallel callback payloads directly)
 				auto& record = m_parallelCallbacks.payload_unsafe(handle.id());
 				GAIA_ASSERT(record.data.gen == handle.gen());
 				record.callback(args);
@@ -31582,10 +31644,7 @@ namespace gaia {
 			//! \param handle Callback handle.
 			//! \return True when the released reference was the last one.
 			GAIA_NODISCARD bool release_parallel_callback_ref(ParallelCallbackHandle handle) {
-<<<<<<< HEAD
 				//! A live reference pins the payload. Other slots may change the page's occupancy mask.
-=======
->>>>>>> 120862b6 (fix(mt): access pinned parallel callback payloads directly)
 				auto& record = m_parallelCallbacks.payload_unsafe(handle.id());
 				GAIA_ASSERT(record.data.gen == handle.gen());
 				return record.refs.fetch_sub(1, std::memory_order_acq_rel) == 1;
@@ -33034,7 +33093,7 @@ namespace gaia {
 
 			//! Initializes all peer contexts before any worker can inspect the stealing candidates.
 			void prepare_worker_contexts(uint32_t first, uint32_t highCount) {
-				GAIA_FOR2(first, m_workersCtx.size()) {
+				GAIA_FOR2(first, m_workersCtxCnt) {
 					auto& ctx = m_workersCtx[i];
 					ctx.tp = this;
 					ctx.workerIdx = i;
@@ -33710,18 +33769,10 @@ namespace gaia {
 
 				m_jobManager.executing(jobData, ctx != nullptr ? ctx->workerIdx : 0U);
 
-				//! Store-load barrier for the handshake with wait(). wait() publishes its bit in m_blockedInWorkUntil
-				//! and then re-reads the job state; this thread publishes the job state above and then reads
-				//! m_blockedInWorkUntil. Without a full fence the state store may still be buffered when the load
-				//! below executes (release/acquire does not order a store before a later load, and x86 store buffers
-				//! do exactly that). Both sides then read stale values: wait() sleeps on the old state and this thread
-				//! skips the wake. Nothing wakes the waiter afterwards because the waited job never starts again.
+				//! Publish the executing state before waking waiters. The full fence keeps the
+				//! state store ordered before the waiter-generation check on weak memory models.
 				std::atomic_thread_fence(std::memory_order_seq_cst);
-				if (m_blockedInWorkUntil.load() != 0) {
-					const auto blockedCnt = m_blockedInWorkUntil.exchange(0);
-					if (blockedCnt != 0)
-						Futex::wake(&m_blockedInWorkUntil, detail::WaitMaskAll);
-				}
+				notify_waiters();
 
 				GAIA_ASSERT(jobData.idx != (uint32_t)-1 && jobData.data.gen != (uint32_t)-1);
 
@@ -37718,6 +37769,31 @@ namespace gaia {
 			//! Runtime symbolic constant metadata registered for this enum/bitmask type.
 			cnt::darray<RuntimeConstantDesc> m_constants;
 
+			//! Walks corresponding columns once, even when the two storage blocks have different capacities.
+			//! \param left, right Addresses of the first column in each block.
+			//! \param leftRow, rightRow Rows selected in the two blocks.
+			//! \param leftCapacity, rightCapacity Capacities of the two blocks.
+			//! \param visit Operation applied to the selected field addresses and byte size.
+			template <typename Right, typename Func>
+			void each_soa_field_pair(
+					uint8_t* left, Right* right, uint32_t leftRow, uint32_t rightRow, uint32_t leftCapacity,
+					uint32_t rightCapacity, Func visit) const noexcept {
+				GAIA_ASSERT(left != nullptr && right != nullptr && leftRow < leftCapacity && rightRow < rightCapacity);
+				const auto alignment = comp.alig();
+				GAIA_ASSERT(alignment != 0);
+				auto leftAddress = (uintptr_t)left;
+				auto rightAddress = (uintptr_t)right;
+				GAIA_FOR(comp.soa()) {
+					const auto size = soaSizes[i];
+					const auto bytes = (uintptr_t)size;
+					leftAddress += mem::padding(leftAddress, alignment);
+					rightAddress += mem::padding(rightAddress, alignment);
+					visit((uint8_t*)leftAddress + bytes * leftRow, (Right*)rightAddress + bytes * rightRow, size);
+					leftAddress += bytes * leftCapacity;
+					rightAddress += bytes * rightCapacity;
+				}
+			}
+
 			//! Moves the bytes of one type-erased SoA value between storage blocks.
 			//! \param pDst Destination SoA storage base.
 			//! \param pSrc Source SoA storage base.
@@ -37728,20 +37804,10 @@ namespace gaia {
 			void move_soa_element(
 					void* pDst, const void* pSrc, uint32_t idxDst, uint32_t idxSrc, uint32_t capDst,
 					uint32_t capSrc) const noexcept {
-				const uint32_t alig = comp.alig();
-				const uint32_t fieldCnt = comp.soa();
-				auto dstAddr = (uintptr_t)pDst;
-				auto srcAddr = (uintptr_t)pSrc;
-				GAIA_FOR(fieldCnt) {
-					const uint32_t fieldSz = soaSizes[i];
-					dstAddr += mem::padding(dstAddr, alig);
-					srcAddr += mem::padding(srcAddr, alig);
-					auto* pD = (uint8_t*)dstAddr + ((uintptr_t)fieldSz * idxDst);
-					const auto* pS = (const uint8_t*)srcAddr + ((uintptr_t)fieldSz * idxSrc);
-					memmove(pD, pS, fieldSz);
-					dstAddr += (uintptr_t)fieldSz * capDst;
-					srcAddr += (uintptr_t)fieldSz * capSrc;
-				}
+				each_soa_field_pair((uint8_t*)pDst, (const uint8_t*)pSrc, idxDst, idxSrc, capDst, capSrc,
+						[](uint8_t* dst, const uint8_t* src, uint16_t size) {
+							memmove(dst, src, size);
+						});
 			}
 
 			//! Swaps the bytes of two type-erased SoA values between storage blocks.
@@ -37754,24 +37820,14 @@ namespace gaia {
 			void swap_soa_elements(
 					void* pLeft, void* pRight, uint32_t idxLeft, uint32_t idxRight, uint32_t capLeft,
 					uint32_t capRight) const noexcept {
-				const uint32_t alig = comp.alig();
-				const uint32_t fieldCnt = comp.soa();
-				auto leftAddr = (uintptr_t)pLeft;
-				auto rightAddr = (uintptr_t)pRight;
-				GAIA_FOR(fieldCnt) {
-					const uint32_t fieldSz = soaSizes[i];
-					leftAddr += mem::padding(leftAddr, alig);
-					rightAddr += mem::padding(rightAddr, alig);
-					auto* pL = (uint8_t*)leftAddr + ((uintptr_t)fieldSz * idxLeft);
-					auto* pR = (uint8_t*)rightAddr + ((uintptr_t)fieldSz * idxRight);
-					GAIA_FOR_(fieldSz, j) {
-						const auto value = pL[j];
-						pL[j] = pR[j];
-						pR[j] = value;
-					}
-					leftAddr += (uintptr_t)fieldSz * capLeft;
-					rightAddr += (uintptr_t)fieldSz * capRight;
-				}
+				each_soa_field_pair((uint8_t*)pLeft, (uint8_t*)pRight, idxLeft, idxRight, capLeft, capRight,
+						[](uint8_t* left, uint8_t* right, uint16_t size) {
+							GAIA_FOR(size) {
+								const auto value = left[i];
+								left[i] = right[i];
+								right[i] = value;
+							}
+						});
 			}
 
 			ComponentCacheItem() = default;
@@ -37979,20 +38035,12 @@ namespace gaia {
 					return;
 
 				if (comp.soa() != 0) {
-					const uint32_t alig = comp.alig();
-					const uint32_t fieldCnt = comp.soa();
-					const uint8_t* fieldBases[meta::StructToTupleMaxTypes];
-					auto addr = (uintptr_t)pSrc;
-					GAIA_FOR(fieldCnt) {
-						addr += mem::padding(addr, alig);
-						fieldBases[i] = (const uint8_t*)addr;
-						addr += (uintptr_t)soaSizes[i] * cap;
-					}
+					const std::span<const uint16_t> fieldSizes{soaSizes, comp.soa()};
 					GAIA_FOR2(from, to) {
-						GAIA_FOR_(fieldCnt, fieldIdx) {
-							const auto fieldSz = soaSizes[fieldIdx];
-							const auto* p = fieldBases[fieldIdx] + ((uintptr_t)fieldSz * i);
-							serializer.save_raw((const void*)p, fieldSz, ser::serialization_type_id::trivial_wrapper);
+						GAIA_FOR_(comp.soa(), fieldIdx) {
+							const auto* p = mem::data_view_policy_soa_erased::get(
+									pSrc, comp.alig(), fieldSizes, fieldIdx, i, cap);
+							serializer.save_raw((const void*)p, soaSizes[fieldIdx], ser::serialization_type_id::trivial_wrapper);
 						}
 					}
 					return;
@@ -38022,20 +38070,11 @@ namespace gaia {
 					return;
 
 				if (comp.soa() != 0) {
-					const uint32_t alig = comp.alig();
-					const uint32_t fieldCnt = comp.soa();
-					uint8_t* fieldBases[meta::StructToTupleMaxTypes];
-					auto addr = (uintptr_t)pDst;
-					GAIA_FOR(fieldCnt) {
-						addr += mem::padding(addr, alig);
-						fieldBases[i] = (uint8_t*)addr;
-						addr += (uintptr_t)soaSizes[i] * cap;
-					}
+					const std::span<const uint16_t> fieldSizes{soaSizes, comp.soa()};
 					GAIA_FOR2(from, to) {
-						GAIA_FOR_(fieldCnt, fieldIdx) {
-							const auto fieldSz = soaSizes[fieldIdx];
-							auto* p = fieldBases[fieldIdx] + ((uintptr_t)fieldSz * i);
-							serializer.load_raw((void*)p, fieldSz, ser::serialization_type_id::trivial_wrapper);
+						GAIA_FOR_(comp.soa(), fieldIdx) {
+							auto* p = mem::data_view_policy_soa_erased::set(pDst, comp.alig(), fieldSizes, fieldIdx, i, cap);
+							serializer.load_raw((void*)p, soaSizes[fieldIdx], ser::serialization_type_id::trivial_wrapper);
 						}
 					}
 					return;
@@ -38393,13 +38432,14 @@ namespace gaia {
 						util::str_view(nameTmp, nameTmpLen), std::span<uint16_t, meta::StructToTupleMaxTypes>{soaSizes});
 				if (pRuntimeType != nullptr) {
 					desc.runtimeType = *pRuntimeType;
-					return create(entity, symbols, desc);
 				}
 #if GAIA_ECS_AUTO_COMPONENT_FIELDS
-				RuntimeFieldInit fields[meta::StructToTupleMaxTypes]{};
-				desc.runtimeType.fieldCount =
-						detail::ComponentDesc<T>::auto_fields(std::span<RuntimeFieldInit, meta::StructToTupleMaxTypes>{fields});
-				desc.runtimeType.fields = desc.runtimeType.fieldCount > 0 ? fields : nullptr;
+				else {
+					RuntimeFieldInit fields[meta::StructToTupleMaxTypes]{};
+					desc.runtimeType.fields = fields;
+					desc.runtimeType.fieldCount =
+							detail::ComponentDesc<T>::auto_fields(std::span<RuntimeFieldInit, meta::StructToTupleMaxTypes>{fields});
+				}
 #endif
 				return create(entity, symbols, desc);
 			}
@@ -38479,12 +38519,8 @@ namespace gaia {
 
 				auto* cci = new ComponentCacheItem();
 				cci->m_symbols = &symbols;
-				GAIA_ASSERT(desc.storageType != DataStorageType::DontFragment || desc.soa == 0);
-				const auto packedStorage = desc.storageType == DataStorageType::DontFragment
-																			 ? (desc.size > 0 ? DataStorageType::Sparse : DataStorageType::Table)
-																			 : desc.storageType;
 				cci->entity = entity;
-				cci->comp = Component(entity.id(), desc.soa, desc.size, desc.alig, packedStorage);
+				cci->comp = Component(entity.id(), desc.soa, desc.size, desc.alig, desc.storageType);
 				cci->hashLookup = desc.hashLookup.hash != 0
 															? desc.hashLookup
 															: ComponentLookupHash{core::calculate_hash64(desc.name.data(), desc.name.size())};

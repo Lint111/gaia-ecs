@@ -1252,7 +1252,7 @@ namespace gaia {
 
 			//! Initializes all peer contexts before any worker can inspect the stealing candidates.
 			void prepare_worker_contexts(uint32_t first, uint32_t highCount) {
-				GAIA_FOR2(first, m_workersCtx.size()) {
+				GAIA_FOR2(first, m_workersCtxCnt) {
 					auto& ctx = m_workersCtx[i];
 					ctx.tp = this;
 					ctx.workerIdx = i;

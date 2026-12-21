@@ -281,7 +281,6 @@ namespace gaia {
 				if constexpr (std::is_empty_v<T>) {
 					return 0;
 				} else {
-					constexpr int MaxSupported = 31;
 					constexpr int FastMaxSupported = 15;
 					// Fast path for default-constructible aggregates: binary search with `{}` takes
 					// 4-5 probes, avoids brace elision, and instantiates zero conversion operators.
@@ -344,7 +343,7 @@ namespace gaia {
 		//----------------------------------------------------------------------
 
 		//! The number of bits necessary to fit the maximum supported number of members in a struct
-		static constexpr uint32_t StructToTupleMaxTypes_Bits = 4;
+		static constexpr uint32_t StructToTupleMaxTypes_Bits = 5;
 		//! Maximum aggregate member count supported by the reflection helpers.
 		static constexpr uint32_t StructToTupleMaxTypes = (1 << StructToTupleMaxTypes_Bits) - 1;
 
@@ -487,7 +486,73 @@ namespace gaia {
 			if constexpr (Count == 0) {
 				visitor();
 			} else if constexpr (Count > 15) {
-				return std::apply(GAIA_FWD(visitor), struct_to_tuple(object));
+				if constexpr (Count == 31) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22,
+							p23, p24, p25, p26, p27, p28, p29, p30, p31] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22,
+							p23, p24, p25, p26, p27, p28, p29, p30, p31);
+				} else if constexpr (Count == 30) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27, p28, p29, p30] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27, p28, p29, p30);
+				} else if constexpr (Count == 29) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27, p28, p29] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27, p28, p29);
+				} else if constexpr (Count == 28) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27, p28] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27, p28);
+				} else if constexpr (Count == 27) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26, p27);
+				} else if constexpr (Count == 26) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25, p26);
+				} else if constexpr (Count == 25) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24, p25);
+				} else if constexpr (Count == 24) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23, p24);
+				} else if constexpr (Count == 23) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21,
+							p22, p23);
+				} else if constexpr (Count == 22) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22);
+				} else if constexpr (Count == 21) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21);
+				} else if constexpr (Count == 20) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20);
+				} else if constexpr (Count == 19) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19);
+				} else if constexpr (Count == 18) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18);
+				} else if constexpr (Count == 17) {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17);
+				} else {
+					auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16] = object;
+					return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16);
+				}
 			} else if constexpr (Count == 15) {
 				auto&& [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15] = object;
 				return visitor(p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15);

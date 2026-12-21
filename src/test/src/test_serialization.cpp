@@ -4813,7 +4813,7 @@ TEST_CASE("Serialization - BUG-071 func_save check leak and SoA offset safety") 
 		const auto compIdx = core::get_index(ec1.pChunk->ids_view(), soaItem.entity);
 		CHECK(compIdx != BadIndex);
 		if (compIdx != BadIndex) {
-			const auto& rec = ec1.pChunk->comp_rec_view()[compIdx];
+			const auto rec = ec1.pChunk->comp_rec_view()[compIdx];
 
 			ser::ser_buffer_binary row1Raw;
 			auto row1Ser = ser::make_serializer(row1Raw);
@@ -8204,13 +8204,276 @@ TEST_CASE("Serialization - bulk contiguous containers and C-arrays match element
 		CHECK(serHandle.failed());
 	}
 }
-TEST_CASE("Serialization - v6 snapshots retain both Component layouts") {
-	//! Packs the format used before the fork's 16-bit size field.
-	const auto legacyValue = [](ecs::Component comp) {
-		return (ecs::Identifier)comp.id() | ((ecs::Identifier)comp.size() << 32) |
-					 ((ecs::Identifier)comp.alig() << 45) | ((ecs::Identifier)comp.storage_type() << 58) |
-					 ((ecs::Identifier)comp.soa() << 59);
+//! Packs the format used before the fork's 16-bit size field.
+static ecs::Identifier legacy_component_value(ecs::Component comp) {
+	return (ecs::Identifier)comp.id() | ((ecs::Identifier)comp.size() << 32) |
+			((ecs::Identifier)comp.alig() << 45) | ((ecs::Identifier)comp.storage_type() << 58) |
+			((ecs::Identifier)comp.soa() << 59);
+}
+
+//! Copies a raw serialized value while preserving the serializer's alignment rules.
+static void copy_serialized_raw(
+		ser::serializer& input, ser::serializer& output, uint32_t size, ser::serialization_type_id type) {
+	cnt::darray<uint8_t> bytes;
+	bytes.resize(size);
+	input.load_raw(bytes.data(), size, type);
+	output.save_raw(bytes.data(), size, type);
+}
+
+//! Copies one typed Gaia component value through its registered serializer callbacks.
+static bool copy_serialized_component(ser::serializer& input, ser::serializer& output, const ecs::ComponentCacheItem& item) {
+	if (item.comp.size() == 0 || item.comp.soa() != 0)
+		return true;
+
+	cnt::darray<uint8_t> bytes;
+	bytes.resize(item.comp.size());
+	if (item.func_ctor != nullptr)
+		item.func_ctor(bytes.data(), 1);
+	item.load(input, bytes.data(), 0, 1, 1);
+	item.save(output, bytes.data(), 0, 1, 1);
+	if (item.func_dtor != nullptr)
+		item.func_dtor(bytes.data(), 1);
+	return !input.failed() && !output.failed();
+}
+
+//! Rewrites a current snapshot into the v6 layout used by the compatibility regression.
+//! Version 7 adds one deletion flag after every archetype. Replaying the sections through
+//! Gaia's serializer keeps alignment correct after omitting that field.
+static bool make_v6_snapshot(ser::bin_stream& inputBuffer, ser::bin_stream& outputBuffer, const ecs::World& world, bool legacy) {
+	auto input = ser::make_serializer(inputBuffer);
+	auto output = ser::make_serializer(outputBuffer);
+	input.seek(0);
+	output.reset();
+
+	uint32_t version = 0;
+	input.load(version);
+	output.save(uint32_t{6});
+	uint32_t lastCoreComponentId = 0;
+	input.load(lastCoreComponentId);
+	output.save(lastCoreComponentId);
+
+	uint32_t componentCount = 0;
+	input.load(componentCount);
+	output.save(componentCount);
+	GAIA_FOR(componentCount) {
+		ecs::Identifier entityValue = 0;
+		ecs::Identifier componentValue = 0;
+		uint32_t nameLength = 0;
+		input.load(entityValue);
+		input.load(componentValue);
+		input.load(nameLength);
+		output.save(entityValue);
+		if (legacy) {
+			ecs::Component component{};
+			component.val = componentValue;
+			output.save(legacy_component_value(component));
+		} else {
+			output.save(componentValue);
+		}
+		output.save(nameLength);
+		copy_serialized_raw(input, output, nameLength, ser::serialization_type_id::c8);
+	}
+
+	auto copy_entity_container = [&]() {
+		uint32_t idx = 0;
+		uint32_t dataRaw = 0;
+		uint16_t row = 0;
+		uint16_t flags = 0;
+		uint32_t unused = 0;
+		uint32_t archetypeIdx = 0;
+		uint32_t chunkIdx = 0;
+		input.load(idx);
+		input.load(dataRaw);
+		input.load(row);
+		input.load(flags);
+		input.load(unused);
+		input.load(archetypeIdx);
+		input.load(chunkIdx);
+		output.save(idx);
+		output.save(dataRaw);
+		output.save(row);
+		output.save(flags);
+		output.save(unused);
+		output.save(archetypeIdx);
+		output.save(chunkIdx);
 	};
+
+	uint32_t entityCount = 0;
+	input.load(entityCount);
+	output.save(entityCount);
+	GAIA_FOR(entityCount) {
+		bool alive = false;
+		input.load(alive);
+		output.save(alive);
+		if (alive) {
+			copy_entity_container();
+		} else {
+			ecs::Identifier entityValue = 0;
+			uint32_t nextFreeIdx = 0;
+			input.load(entityValue);
+			input.load(nextFreeIdx);
+			output.save(entityValue);
+			output.save(nextFreeIdx);
+		}
+	}
+
+	uint32_t pairCount = 0;
+	input.load(pairCount);
+	output.save(pairCount);
+	GAIA_FOR(pairCount)
+		copy_entity_container();
+
+	uint32_t nextFreeIdx = 0;
+	input.load(nextFreeIdx);
+	output.save(nextFreeIdx);
+	cnt::darray<uint32_t> freeItems;
+	input.load(freeItems);
+	output.save(freeItems);
+
+	uint32_t archetypeCount = 0;
+	input.load(archetypeCount);
+	output.save(archetypeCount);
+	GAIA_FOR(archetypeCount) {
+		uint32_t idCount = 0;
+		input.load(idCount);
+		output.save(idCount);
+		cnt::darray<ecs::Entity> ids;
+		ids.resize(idCount);
+		GAIA_FOR(idCount) {
+			input.load(ids[i]);
+			output.save(ids[i]);
+		}
+
+		uint32_t firstFreeChunkIdx = 0;
+		uint32_t listIdx = 0;
+		uint32_t chunkCount = 0;
+		input.load(firstFreeChunkIdx);
+		input.load(listIdx);
+		input.load(chunkCount);
+		output.save(firstFreeChunkIdx);
+		output.save(listIdx);
+		output.save(chunkCount);
+		GAIA_FOR(chunkCount) {
+			uint32_t chunkIdx = 0;
+			uint16_t rowCount = 0;
+			input.load(chunkIdx);
+			input.load(rowCount);
+			output.save(chunkIdx);
+			output.save(rowCount);
+			if (rowCount == 0)
+				continue;
+
+			uint16_t enabledCount = 0;
+			uint16_t dead = 0;
+			uint16_t lifespan = 0;
+			input.load(enabledCount);
+			input.load(dead);
+			input.load(lifespan);
+			output.save(enabledCount);
+			output.save(dead);
+			output.save(lifespan);
+			GAIA_FOR(rowCount) {
+				ecs::Entity entity;
+				input.load(entity);
+				output.save(entity);
+			}
+
+			for (const auto id: ids) {
+				const auto* pItem = id.pair() ? world.comp_cache().find_pair_payload(id) : world.comp_cache().find(id);
+				if (pItem == nullptr)
+					return false;
+				if (!ecs::component_uses_table_storage(pItem->comp) || pItem->comp.soa() != 0)
+					continue;
+				GAIA_FOR(rowCount)
+					if (!copy_serialized_component(input, output, *pItem))
+						return false;
+			}
+		}
+
+		// v7's reqDel flag is deliberately absent from a v6 snapshot.
+		bool reqDel = false;
+		input.load(reqDel);
+	}
+
+	uint32_t worldVersion = 0;
+	input.load(worldVersion);
+	output.save(worldVersion);
+
+	uint32_t sparseCount = 0;
+	input.load(sparseCount);
+	output.save(sparseCount);
+	GAIA_FOR(sparseCount) {
+		ecs::Entity component;
+		uint32_t ownerCount = 0;
+		input.load(component);
+		input.load(ownerCount);
+		output.save(component);
+		output.save(ownerCount);
+		const auto* pItem = component.pair() ? world.comp_cache().find_pair_payload(component) : world.comp_cache().find(component);
+		if (pItem == nullptr)
+			return false;
+		GAIA_FOR(ownerCount) {
+			ecs::Entity owner;
+			input.load(owner);
+			output.save(owner);
+			if (!copy_serialized_component(input, output, *pItem))
+				return false;
+		}
+	}
+
+	uint32_t edgeCount = 0;
+	input.load(edgeCount);
+	output.save(edgeCount);
+	GAIA_FOR(edgeCount) {
+		ecs::Entity source;
+		ecs::Entity relation;
+		ecs::Entity target;
+		input.load(source);
+		input.load(relation);
+		input.load(target);
+		output.save(source);
+		output.save(relation);
+		output.save(target);
+	}
+
+	uint32_t nameCount = 0;
+	input.load(nameCount);
+	output.save(nameCount);
+	GAIA_FOR(nameCount) {
+		ecs::Entity entity;
+		uint8_t storageKind = 0;
+		input.load(entity);
+		input.load(storageKind);
+		output.save(entity);
+		const bool isOwned = storageKind == 1;
+		output.save(isOwned);
+		if (storageKind == 1 || storageKind == 0) {
+			uint32_t nameLength = 0;
+			input.load(nameLength);
+			output.save(nameLength);
+			copy_serialized_raw(
+					input, output, storageKind == 1 ? nameLength : (uint32_t)sizeof(uint64_t),
+					storageKind == 1 ? ser::serialization_type_id::c8 : ser::serialization_type_id::u64);
+		}
+	}
+
+	uint32_t aliasCount = 0;
+	input.load(aliasCount);
+	output.save(aliasCount);
+	GAIA_FOR(aliasCount) {
+		ecs::Entity entity;
+		uint32_t aliasLength = 0;
+		input.load(entity);
+		input.load(aliasLength);
+		output.save(entity);
+		output.save(aliasLength);
+		copy_serialized_raw(input, output, aliasLength, ser::serialization_type_id::c8);
+	}
+
+	return !input.failed() && !output.failed();
+}
+
+TEST_CASE("Serialization - v6 snapshots retain both Component layouts") {
 
 	for (const bool sized: {false, true}) {
 		for (const bool legacy: {false, true}) {
@@ -8228,7 +8491,7 @@ TEST_CASE("Serialization - v6 snapshots retain both Component layouts") {
 				in.add<Position>(entity, {3.0f, 4.0f, 5.0f});
 			if (legacy) {
 				in.query().all<ecs::Component&>().each([&](ecs::Component& value) {
-					value.val = legacyValue(value);
+					value.val = legacy_component_value(value);
 				});
 			}
 
@@ -8236,28 +8499,10 @@ TEST_CASE("Serialization - v6 snapshots retain both Component layouts") {
 			auto stream = ser::make_serializer(buffer);
 			in.set_serializer(stream);
 			in.save();
-			stream.seek(0);
-			stream.save(uint32_t{6});
-			uint32_t coreBoundary = 0;
-			stream.load(coreBoundary);
-			uint32_t components = 0;
-			stream.load(components);
-			GAIA_FOR(components) {
-				ecs::Identifier entityValue = 0;
-				stream.load(entityValue);
-				const auto componentPos = stream.tell();
-				ecs::Component component{};
-				stream.load(component.val);
-				if (legacy) {
-					stream.seek(componentPos);
-					stream.save(legacyValue(component));
-				}
-				uint32_t nameLength = 0;
-				stream.load(nameLength);
-				stream.seek(stream.tell() + nameLength);
-			}
-
-			const bool loaded = out.load(stream);
+			ser::bin_stream v6Buffer;
+			CHECK(make_v6_snapshot(buffer, v6Buffer, out, legacy));
+			auto v6Stream = ser::make_serializer(v6Buffer);
+			const bool loaded = out.load(v6Stream);
 			CHECK(loaded);
 			if (!loaded)
 				continue;

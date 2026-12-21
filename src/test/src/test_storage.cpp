@@ -3032,7 +3032,7 @@ TEST_CASE("Runtime DontFragment component registration") {
 
 TEST_CASE("Runtime SoA default save and load") {
 	TestWorld twld;
-	const uint8_t soaSizes[2] = {sizeof(float), sizeof(float)};
+	const uint16_t soaSizes[2] = {sizeof(float), sizeof(float)};
 	ecs::ComponentDesc soaDesc{};
 	soaDesc.name = util::str_view("Runtime_SoA_Vec2");
 	soaDesc.size = sizeof(float) * 2;
@@ -3046,7 +3046,7 @@ TEST_CASE("Runtime SoA default save and load") {
 	// Allocate two SoA buffers with capacity 4, fill row 1, save row 1, load into dst row 2
 	alignas(16) uint8_t srcBuf[64]{};
 	alignas(16) uint8_t dstBuf[64]{};
-	const std::span<const uint8_t> fieldSpan{soaSizes, 2};
+	const std::span<const uint16_t> fieldSpan{soaSizes, 2};
 	const float sx = 3.5f;
 	const float sy = -7.25f;
 	memcpy(mem::data_view_policy_soa_erased::set(srcBuf, alignof(float), fieldSpan, 0, 1, 4), &sx, sizeof(float));
@@ -3087,7 +3087,7 @@ TEST_CASE("DontFragment component detached when component entity is deleted") {
 
 TEST_CASE("ComponentCacheItem::cmp rejects raw memcmp for runtime SoA") {
 	TestWorld twld;
-	const uint8_t soaSizes[2] = {sizeof(float), sizeof(float)};
+	const uint16_t soaSizes[2] = {sizeof(float), sizeof(float)};
 	ecs::ComponentDesc soaDesc{};
 	soaDesc.name = util::str_view("Runtime_SoA_CmpTest");
 	soaDesc.size = sizeof(float) * 2;
@@ -3105,7 +3105,7 @@ TEST_CASE("ComponentCacheItem::cmp rejects raw memcmp for runtime SoA") {
 
 TEST_CASE("Runtime SoA preserves field values across move, swap, and binary save/load") {
 	TestWorld twld;
-	const uint8_t soaSizes[4] = {sizeof(uint32_t), sizeof(uint16_t), sizeof(uint8_t), sizeof(double)};
+	const uint16_t soaSizes[4] = {sizeof(uint32_t), sizeof(uint16_t), sizeof(uint8_t), sizeof(double)};
 	ecs::ComponentDesc desc{};
 	desc.name = util::str_view("Runtime_SoA_LinearOps");
 	desc.size = sizeof(uint32_t) + sizeof(uint16_t) + sizeof(uint8_t) + sizeof(double);
@@ -3123,7 +3123,7 @@ TEST_CASE("Runtime SoA preserves field values across move, swap, and binary save
 	memset(bufB.data(), 0, bufB.size());
 	auto* pA = (uint8_t*)mem::align<16>((uintptr_t)bufA.data());
 	auto* pB = (uint8_t*)mem::align<16>((uintptr_t)bufB.data());
-	const std::span<const uint8_t> fieldSpan{soaSizes, 4};
+	const std::span<const uint16_t> fieldSpan{soaSizes, 4};
 
 	auto writeRow = [&](uint8_t* base, uint32_t row, uint32_t a, uint16_t b, uint8_t c, double d) {
 		memcpy(mem::data_view_policy_soa_erased::set(base, 16, fieldSpan, 0, row, cap), &a, sizeof(a));
@@ -3168,6 +3168,8 @@ TEST_CASE("Runtime SoA preserves field values across move, swap, and binary save
 	item.load(serObj, pA, 0, 2, cap);
 	checkRow(pA, 0, 303U, 404U, 9U, -6.5);
 	checkRow(pA, 1, 101U, 202U, 7U, 3.25);
+}
+
 namespace {
 struct WideSoA16 {
 	GAIA_LAYOUT(SoA);

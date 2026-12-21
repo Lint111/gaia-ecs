@@ -28,7 +28,7 @@ namespace gaia {
 
 		//! Intern table for immutable component-cache symbols.
 		class SymbolTable final {
-			using Key = core::StringLookupKey<256>;
+			using Key = core::StringLookupKey;
 
 			cnt::darray<Key> m_values;
 			cnt::map<Key, SymbolId> m_ids;
@@ -100,7 +100,7 @@ namespace gaia {
 			static constexpr uint32_t MaxNameLength = 256;
 
 			//! Interned lookup key type used for component symbols.
-			using SymbolLookupKey = core::StringLookupKey<512>;
+			using SymbolLookupKey = core::StringLookupKey;
 
 			//! Constructs \a cnt component values in raw storage.
 			using FuncCtor = void(void*, uint32_t);
@@ -461,8 +461,13 @@ namespace gaia {
 				if (func_cmp != nullptr)
 					return func_cmp(pLeft, pRight);
 
-				if (comp.soa() != 0 || comp.size() == 0)
+				if (comp.size() == 0)
 					return true;
+
+				if (comp.soa() != 0) {
+					GAIA_ASSERT(false);
+					return false;
+				}
 
 				return memcmp(pLeft, pRight, comp.size()) == 0;
 			}
@@ -480,8 +485,20 @@ namespace gaia {
 					return;
 				}
 
-				if (comp.soa() != 0 || comp.size() == 0)
+				if (comp.size() == 0)
 					return;
+
+				if (comp.soa() != 0) {
+					const std::span<const uint16_t> fieldSizes{soaSizes, comp.soa()};
+					GAIA_FOR2(from, to) {
+						GAIA_FOR_(comp.soa(), fieldIdx) {
+							const auto* p = mem::data_view_policy_soa_erased::get(
+									pSrc, comp.alig(), fieldSizes, fieldIdx, i, cap);
+							serializer.save_raw((const void*)p, soaSizes[fieldIdx], ser::serialization_type_id::trivial_wrapper);
+						}
+					}
+					return;
+				}
 
 				const auto* pBase = (const uint8_t*)pSrc;
 				GAIA_FOR2(from, to) {
@@ -503,8 +520,19 @@ namespace gaia {
 					return;
 				}
 
-				if (comp.soa() != 0 || comp.size() == 0)
+				if (comp.size() == 0)
 					return;
+
+				if (comp.soa() != 0) {
+					const std::span<const uint16_t> fieldSizes{soaSizes, comp.soa()};
+					GAIA_FOR2(from, to) {
+						GAIA_FOR_(comp.soa(), fieldIdx) {
+							auto* p = mem::data_view_policy_soa_erased::set(pDst, comp.alig(), fieldSizes, fieldIdx, i, cap);
+							serializer.load_raw((void*)p, soaSizes[fieldIdx], ser::serialization_type_id::trivial_wrapper);
+						}
+					}
+					return;
+				}
 
 				auto* pBase = (uint8_t*)pDst;
 				GAIA_FOR2(from, to) {
@@ -716,10 +744,7 @@ namespace gaia {
 					GAIA_FOR(comp.soa()) {
 						addr = (uint32_t)mem::detail::get_aligned_byte_offset(addr, comp.alig(), soaSizes[i], cnt);
 					}
-					// TODO: Magic offset. Otherwise, SoA data might leak past the chunk boundary when accessing
-					//       the last element. By faking the memory offset we can bypass this is issue for now.
-					//       Obviously, this needs fixing at some point.
-					addr += comp.soa() * 12;
+					addr += (uint32_t)mem::padding(addr, comp.alig());
 				}
 				return addr;
 			}
