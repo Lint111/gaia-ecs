@@ -2089,6 +2089,21 @@ TEST_CASE("Sparse DontFragment runtime-registered component typed object access"
 	CHECK(wld.fetch(e).pArchetype == pArchetypeBefore);
 }
 
+TEST_CASE("Runtime DontFragment registration packs sized components as Sparse and empty ones as Table") {
+	TestWorld twld;
+	// Register straight into the component cache so no world-side latching can mask the packed storage mode.
+	auto& cc = wld.comp_cache_mut();
+
+	const auto& sized = add_runtime_component(
+			cc, wld.add(), "Runtime_DontFragment_Packed_Position", (uint32_t)sizeof(Position),
+			ecs::DataStorageType::DontFragment, (uint32_t)alignof(Position));
+	CHECK(sized.comp.storage_type() == ecs::DataStorageType::Sparse);
+
+	const auto& tag = add_runtime_component(
+			cc, wld.add(), "Runtime_DontFragment_Packed_Tag", 0, ecs::DataStorageType::DontFragment, 1);
+	CHECK(tag.comp.storage_type() == ecs::DataStorageType::Table);
+}
+
 TEST_CASE("Sparse runtime-registered component uses sparse storage and still fragments") {
 	TestWorld twld;
 

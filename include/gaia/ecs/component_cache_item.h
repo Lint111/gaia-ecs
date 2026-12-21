@@ -887,14 +887,14 @@ namespace gaia {
 						util::str_view(nameTmp, nameTmpLen), std::span<uint16_t, meta::StructToTupleMaxTypes>{soaSizes});
 				if (pRuntimeType != nullptr) {
 					desc.runtimeType = *pRuntimeType;
+					return create(entity, symbols, desc);
 				}
 #if GAIA_ECS_AUTO_COMPONENT_FIELDS
-				else {
-					RuntimeFieldInit fields[meta::StructToTupleMaxTypes]{};
-					desc.runtimeType.fields = fields;
-					desc.runtimeType.fieldCount =
-							detail::ComponentDesc<T>::auto_fields(std::span<RuntimeFieldInit, meta::StructToTupleMaxTypes>{fields});
-				}
+				// The fields array must outlive the create() call below, so it lives at function scope.
+				RuntimeFieldInit fields[meta::StructToTupleMaxTypes]{};
+				desc.runtimeType.fieldCount =
+						detail::ComponentDesc<T>::auto_fields(std::span<RuntimeFieldInit, meta::StructToTupleMaxTypes>{fields});
+				desc.runtimeType.fields = desc.runtimeType.fieldCount > 0 ? fields : nullptr;
 #endif
 				return create(entity, symbols, desc);
 			}
@@ -974,8 +974,12 @@ namespace gaia {
 
 				auto* cci = new ComponentCacheItem();
 				cci->m_symbols = &symbols;
+				GAIA_ASSERT(desc.storageType != DataStorageType::DontFragment || desc.soa == 0);
+				const auto packedStorage = desc.storageType == DataStorageType::DontFragment
+																			 ? (desc.size > 0 ? DataStorageType::Sparse : DataStorageType::Table)
+																			 : desc.storageType;
 				cci->entity = entity;
-				cci->comp = Component(entity.id(), desc.soa, desc.size, desc.alig, desc.storageType);
+				cci->comp = Component(entity.id(), desc.soa, desc.size, desc.alig, packedStorage);
 				cci->hashLookup = desc.hashLookup.hash != 0
 															? desc.hashLookup
 															: ComponentLookupHash{core::calculate_hash64(desc.name.data(), desc.name.size())};
