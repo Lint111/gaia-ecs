@@ -86,6 +86,9 @@ TEST_CASE("Query - validity funnel precedes every selector") {
 			cnt::darray<ecs::GroupId> groups;
 			rejects_at_entry([&]() { query.groups(groups, true); });
 			CHECK(groups.empty());
+			ecs::QueryWork work;
+			rejects_at_entry([&]() { CHECK(work.prepare(query) == ecs::QueryJobStatus::Empty); });
+			CHECK(work.empty());
 			auto& info = query.fetch();
 			const auto& ec = ecs::fetch(wld, entity);
 			rejects_at_entry([&]() { CHECK_FALSE(query.matches_any(info, *ec.pArchetype, {&entity, 1})); });
