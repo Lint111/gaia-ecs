@@ -183,7 +183,7 @@ struct CustomStructInternal {
 
 TEST_CASE("Serialization - custom") {
 	SUBCASE("external") {
-		CustomStruct in, out;
+		CustomStruct in{}, out{};
 		in.ptr = new char[5];
 		in.ptr[0] = 'g';
 		in.ptr[1] = 'a';
@@ -205,7 +205,7 @@ TEST_CASE("Serialization - custom") {
 		delete[] in.ptr;
 	}
 	SUBCASE("internal") {
-		CustomStructInternal in, out;
+		CustomStructInternal in{}, out{};
 		in.ptr = new char[5];
 		in.ptr[0] = 'g';
 		in.ptr[1] = 'a';

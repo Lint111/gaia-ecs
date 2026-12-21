@@ -1609,9 +1609,10 @@ namespace gaia {
 		template <typename T, typename... Args>
 		void call_ctor(T* pData, Args&&... args) {
 			GAIA_ASSERT(pData != nullptr);
-			// GCC 15 -O3 reports a false -Warray-bounds when this inlines into a resize fill loop.
+			// GCC 15 -O3 reports a false -Warray-bounds/-Wstringop-overflow when this inlines into a resize fill loop.
 			GAIA_GCC_WARNING_PUSH()
 			GAIA_GCC_WARNING_DISABLE("-Warray-bounds")
+			GAIA_GCC_WARNING_DISABLE("-Wstringop-overflow")
 			if constexpr (std::is_constructible_v<T, Args...>)
 				(void)::new (pData) T(GAIA_FWD(args)...);
 			else
