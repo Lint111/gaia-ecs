@@ -946,7 +946,7 @@ namespace gaia {
 						const auto cnt = (uint32_t)queryIds.size();
 						GAIA_FOR(cnt) {
 							const Entity id = queryIds[i];
-							const bool isDirect = ((directMask >> i) & 1U) != 0U;
+							const bool isDirect = ((static_cast<uint32_t>(directMask) >> i) & 1U) != 0U;
 							const bool matched = isDirect
 																			 ? match_single_id_on_archetype_exact(archetype, id)
 																			 : match_res_as<OpOr>(w, archetype, EntitySpan{&id, 1}, 0);

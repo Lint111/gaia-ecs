@@ -128,7 +128,7 @@ namespace gaia {
 				const uint32_t idxByte = bitPosition / 8;
 				const uint32_t idxBit = bitPosition % 8;
 
-				const uint8_t byte1 = (m_data[idxByte] >> idxBit) & MaxValue;
+				const uint8_t byte1 = (uint8_t)(((uint32_t)m_data[idxByte] >> idxBit) & MaxValue);
 
 				const bool overlaps = idxBit + BlockBits > 8;
 				if (overlaps) {
