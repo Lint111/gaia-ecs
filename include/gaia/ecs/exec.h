@@ -949,7 +949,10 @@ namespace gaia {
 
 				auto& queryInfo = query.fetch();
 				m_pQueryData = &queryInfo.ctx().data;
-				query.match_all(queryInfo);
+				// A rejected query prepares no work; validate once before any matching or plan selection.
+				if (!query.prepare_query(queryInfo))
+					return QueryJobStatus::Empty;
+				query.match_all_validated(queryInfo);
 				query.sync_uncached_caches(queryInfo);
 				const auto plan = query.prepare_query_plan(queryInfo, desc.constraints);
 				if (plan.mode == QueryImpl::QueryPlanMode::Empty) {
