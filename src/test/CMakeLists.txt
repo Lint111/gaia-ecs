@@ -26,7 +26,7 @@ if(WIN32)
 endif()
 
 function(gaia_configure_test_target target_name)
-	add_executable(${target_name} ${GAIA_TEST_SOURCES})
+	add_executable(${target_name} ${ARGN})
 
 	# System-specific threading library
 	set(THREADS_PREFER_PTHREAD_FLAG ON)
@@ -52,10 +52,18 @@ function(gaia_configure_test_target target_name)
 endfunction()
 
 set(PROJ_NAME "gaia_test")
-gaia_configure_test_target(${PROJ_NAME})
+gaia_configure_test_target(${PROJ_NAME} ${GAIA_TEST_SOURCES})
 
 set(PROJ_NAME_NO_AUTOREG "gaia_test_no_autoreg")
-gaia_configure_test_target(${PROJ_NAME_NO_AUTOREG})
+# This target only runs the "*component registration*" cases (see add_test below), so it links only the
+# files that define them. Compiling the other test files here costs build time and adds no coverage.
+set(GAIA_TEST_NO_AUTOREG_SOURCES
+	src/main.cpp
+	src/test_misc.cpp
+	src/test_serialization.cpp
+	src/test_storage.cpp
+)
+gaia_configure_test_target(${PROJ_NAME_NO_AUTOREG} ${GAIA_TEST_NO_AUTOREG_SOURCES})
 target_compile_definitions(${PROJ_NAME_NO_AUTOREG} PRIVATE GAIA_ECS_AUTO_COMPONENT_REGISTRATION=0)
 
 set(PROJ_NAME_NO_OBSERVERS "gaia_test_no_observers")
