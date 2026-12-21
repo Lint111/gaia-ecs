@@ -293,9 +293,10 @@ namespace gaia {
 						const auto typeName = meta::type_info::name<T>();
 						constexpr auto MaxLength = sizeof(pageData) - sizeof("PageData_");
 						const auto length = typeName.size() < MaxLength ? typeName.size() : MaxLength;
-						GAIA_STRCPY(pageData, sizeof(pageData), "PageData_");
+						// Both buffers are zero-initialized, so the prefix copy keeps them terminated.
+						memcpy(pageData, "PageData_", 9);
 						memcpy(pageData + 9, typeName.data(), length);
-						GAIA_STRCPY(memPage, sizeof(memPage), "MemPage_");
+						memcpy(memPage, "MemPage_", 8);
 						memcpy(memPage + 8, typeName.data(), length);
 					}
 				};

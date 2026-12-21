@@ -1609,10 +1609,14 @@ namespace gaia {
 		template <typename T, typename... Args>
 		void call_ctor(T* pData, Args&&... args) {
 			GAIA_ASSERT(pData != nullptr);
+			// GCC 15 -O3 reports a false -Warray-bounds when this inlines into a resize fill loop.
+			GAIA_GCC_WARNING_PUSH()
+			GAIA_GCC_WARNING_DISABLE("-Warray-bounds")
 			if constexpr (std::is_constructible_v<T, Args...>)
 				(void)::new (pData) T(GAIA_FWD(args)...);
 			else
 				(void)::new (pData) T{GAIA_FWD(args)...};
+			GAIA_GCC_WARNING_POP()
 		}
 
 		//! Destructs an object of type \a T at the given memory address.
@@ -19655,9 +19659,10 @@ namespace gaia {
 						const auto typeName = meta::type_info::name<T>();
 						constexpr auto MaxLength = sizeof(pageData) - sizeof("PageData_");
 						const auto length = typeName.size() < MaxLength ? typeName.size() : MaxLength;
-						GAIA_STRCPY(pageData, sizeof(pageData), "PageData_");
+						// Both buffers are zero-initialized, so the prefix copy keeps them terminated.
+						memcpy(pageData, "PageData_", 9);
 						memcpy(pageData + 9, typeName.data(), length);
-						GAIA_STRCPY(memPage, sizeof(memPage), "MemPage_");
+						memcpy(memPage, "MemPage_", 8);
 						memcpy(memPage + 8, typeName.data(), length);
 					}
 				};

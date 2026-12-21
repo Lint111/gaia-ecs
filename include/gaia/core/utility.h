@@ -183,10 +183,14 @@ namespace gaia {
 		template <typename T, typename... Args>
 		void call_ctor(T* pData, Args&&... args) {
 			GAIA_ASSERT(pData != nullptr);
+			// GCC 15 -O3 reports a false -Warray-bounds when this inlines into a resize fill loop.
+			GAIA_GCC_WARNING_PUSH()
+			GAIA_GCC_WARNING_DISABLE("-Warray-bounds")
 			if constexpr (std::is_constructible_v<T, Args...>)
 				(void)::new (pData) T(GAIA_FWD(args)...);
 			else
 				(void)::new (pData) T{GAIA_FWD(args)...};
+			GAIA_GCC_WARNING_POP()
 		}
 
 		//! Destructs an object of type \a T at the given memory address.
