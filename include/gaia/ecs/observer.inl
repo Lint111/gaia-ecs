@@ -286,7 +286,7 @@ namespace gaia {
 
 				if (data.plan.termCount >= MAX_ITEMS_IN_QUERY) {
 					data.rejected = true;
-					m_world.observers().remove_observer_indices(m_world, m_entity);
+					m_world.observers().remove_observer_indices(m_world, m_entity, data);
 					GAIA_ASSERT2(false, "Trying to create an observer with too many terms!");
 					GAIA_LOG_E(
 							"Observer rejected: term %u would exceed the limit of %u terms (term %u.%u), the observer is invalid and never fires!",
