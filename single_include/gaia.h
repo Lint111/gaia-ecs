@@ -3157,7 +3157,7 @@ namespace gaia {
 				const uint32_t idxByte = bitPosition / 8;
 				const uint32_t idxBit = bitPosition % 8;
 
-				const uint8_t byte1 = (m_data[idxByte] >> idxBit) & MaxValue;
+				const uint8_t byte1 = (uint8_t)(((uint32_t)m_data[idxByte] >> idxBit) & MaxValue);
 
 				const bool overlaps = idxBit + BlockBits > 8;
 				if (overlaps) {
@@ -5724,7 +5724,12 @@ namespace gaia {
 				GAIA_ASSERT(size > 0);
 				GAIA_ASSERT(alig > 0);
 
-				// Make sure size is a multiple of the alignment
+				//! POSIX allocators require at least pointer alignment. Round using the effective alignment.
+				GAIA_ASSERT((alig & (alig - 1)) == 0);
+				if (alig < sizeof(void*))
+					alig = sizeof(void*);
+				if GAIA_UNLIKELY (size > SIZE_MAX - (alig - 1))
+					return nullptr;
 				size = (size + alig - 1) & ~(alig - 1);
 				void* ptr = GAIA_MEM_ALLC_A(size, alig);
 				GAIA_ASSERT(ptr != nullptr);
@@ -5741,7 +5746,12 @@ namespace gaia {
 				GAIA_ASSERT(size > 0);
 				GAIA_ASSERT(alig > 0);
 
-				// Make sure size is a multiple of the alignment
+				//! POSIX allocators require at least pointer alignment. Round using the effective alignment.
+				GAIA_ASSERT((alig & (alig - 1)) == 0);
+				if (alig < sizeof(void*))
+					alig = sizeof(void*);
+				if GAIA_UNLIKELY (size > SIZE_MAX - (alig - 1))
+					return nullptr;
 				size = (size + alig - 1) & ~(alig - 1);
 				void* ptr = GAIA_MEM_ALLC_A(size, alig);
 				GAIA_ASSERT(ptr != nullptr);
@@ -38446,14 +38456,14 @@ namespace gaia {
 						util::str_view(nameTmp, nameTmpLen), std::span<uint16_t, meta::StructToTupleMaxTypes>{soaSizes});
 				if (pRuntimeType != nullptr) {
 					desc.runtimeType = *pRuntimeType;
+					return create(entity, symbols, desc);
 				}
 #if GAIA_ECS_AUTO_COMPONENT_FIELDS
-				else {
-					RuntimeFieldInit fields[meta::StructToTupleMaxTypes]{};
-					desc.runtimeType.fields = fields;
-					desc.runtimeType.fieldCount =
-							detail::ComponentDesc<T>::auto_fields(std::span<RuntimeFieldInit, meta::StructToTupleMaxTypes>{fields});
-				}
+				// The fields array must outlive the create() call below, so it lives at function scope.
+				RuntimeFieldInit fields[meta::StructToTupleMaxTypes]{};
+				desc.runtimeType.fieldCount =
+						detail::ComponentDesc<T>::auto_fields(std::span<RuntimeFieldInit, meta::StructToTupleMaxTypes>{fields});
+				desc.runtimeType.fields = desc.runtimeType.fieldCount > 0 ? fields : nullptr;
 #endif
 				return create(entity, symbols, desc);
 			}
@@ -38533,8 +38543,12 @@ namespace gaia {
 
 				auto* cci = new ComponentCacheItem();
 				cci->m_symbols = &symbols;
+				GAIA_ASSERT(desc.storageType != DataStorageType::DontFragment || desc.soa == 0);
+				const auto packedStorage = desc.storageType == DataStorageType::DontFragment
+																			 ? (desc.size > 0 ? DataStorageType::Sparse : DataStorageType::Table)
+																			 : desc.storageType;
 				cci->entity = entity;
-				cci->comp = Component(entity.id(), desc.soa, desc.size, desc.alig, desc.storageType);
+				cci->comp = Component(entity.id(), desc.soa, desc.size, desc.alig, packedStorage);
 				cci->hashLookup = desc.hashLookup.hash != 0
 															? desc.hashLookup
 															: ComponentLookupHash{core::calculate_hash64(desc.name.data(), desc.name.size())};
@@ -51944,7 +51958,7 @@ namespace gaia {
 						const auto cnt = (uint32_t)queryIds.size();
 						GAIA_FOR(cnt) {
 							const Entity id = queryIds[i];
-							const bool isDirect = ((directMask >> i) & 1U) != 0U;
+							const bool isDirect = ((static_cast<uint32_t>(directMask) >> i) & 1U) != 0U;
 							const bool matched = isDirect
 																			 ? match_single_id_on_archetype_exact(archetype, id)
 																			 : match_res_as<OpOr>(w, archetype, EntitySpan{&id, 1}, 0);
