@@ -1,6 +1,5 @@
 #include "test_common.h"
 
-#include <array>
 #include <chrono>
 #include <limits>
 #include <thread>
@@ -24,8 +23,8 @@ TEST_CASE("ECS - Independent worlds do not share allocation arenas") {
 
 	std::atomic_uint32_t ready = 0;
 	std::atomic_bool start = false;
-	std::array<uint32_t, WorkerCount> counts{};
-	std::array<std::thread, WorkerCount> workers;
+	cnt::sarray<uint32_t, WorkerCount> counts{};
+	cnt::sarray<std::thread, WorkerCount> workers;
 
 	for (uint32_t workerIdx = 0; workerIdx < WorkerCount; ++workerIdx) {
 		workers[workerIdx] = std::thread([&, workerIdx] {
