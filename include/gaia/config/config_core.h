@@ -268,10 +268,12 @@ namespace gaia {
 #endif
 
 #ifndef GAIA_CACHELINE_SIZE
-	#ifdef __cpp_lib_hardware_interference_size
-		#define GAIA_CACHELINE_SIZE std::hardware_destructive_interference_size
-	#elif defined(__GCC_DESTRUCTIVE_SIZE)
+	// GCC 12+ predefines __GCC_DESTRUCTIVE_SIZE. Prefer it over std::hardware_destructive_interference_size
+	// because using the std constant triggers -Winterference-size (an error under -Werror) in alignas().
+	#if defined(__GCC_DESTRUCTIVE_SIZE)
 		#define GAIA_CACHELINE_SIZE __GCC_DESTRUCTIVE_SIZE
+	#elif defined(__cpp_lib_hardware_interference_size)
+		#define GAIA_CACHELINE_SIZE std::hardware_destructive_interference_size
 	#else
 		#if GAIA_ARCH == GAIA_ARCH_ARM
 	// For ARM cache line sizes are not strict as they depend on implementation,
