@@ -1,4 +1,4 @@
-//! Prepared inherited binding shape and row-offset regressions. Included by test_mt.cpp.
+//! Prepared inherited binding shape and row-offset regressions. Included by test_mt_2_jobsystem.cpp.
 namespace {
 	struct JobBindingInput {
 		GAIA_LAYOUT(SoA);

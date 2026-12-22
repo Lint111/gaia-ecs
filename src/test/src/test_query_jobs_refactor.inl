@@ -1,4 +1,4 @@
-//! Focused prepared Query::job regressions. Included by test_mt.cpp.
+//! Focused prepared Query::job regressions. Included by test_mt_2_jobsystem.cpp.
 namespace {
 	struct JobRefactorValue {
 		int value;

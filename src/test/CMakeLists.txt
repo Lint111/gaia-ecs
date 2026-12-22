@@ -3,22 +3,33 @@ set(GAIA_TEST_SOURCES
 	src/test_core.cpp
 	src/test_array_lifetime.cpp
 	src/test_ecs_entity.cpp
-	src/test_query_core.cpp
+	src/test_query_core_1_lifecycle.cpp
+	src/test_query_core_2_terms_variables.cpp
+	src/test_query_core_3_traversal.cpp
+	src/test_query_core_4_access_views.cpp
+	src/test_query_core_5_grouping_cache.cpp
 	src/test_query_prefab_lifecycle.cpp
 	src/test_query_prefab_usage.cpp
 	src/test_query_prefab_inherit.cpp
 	src/test_query_prefab_cache.cpp
 	src/test_component_inheritance.cpp
-	src/test_mutation_runtime.cpp
-	src/test_system.cpp
+	src/test_mutation_runtime_1_alloc_func.cpp
+	src/test_mutation_runtime_2_cmdbuf.cpp
+	src/test_mutation_runtime_3_query_filter.cpp
+	src/test_system_1_access_schedule.cpp
+	src/test_system_2_semantics.cpp
 	src/test_observer_basic.cpp
 	src/test_observer_trav.cpp
 	src/test_observer_prefab.cpp
-	src/test_misc.cpp
-	src/test_mt.cpp
+	src/test_misc_1_components.cpp
+	src/test_misc_2_pairs_typed.cpp
+	src/test_mt_1_ecs_sched.cpp
+	src/test_mt_2_jobsystem.cpp
+	src/test_mt_3_exec.cpp
 	src/test_serialization.cpp
 	src/test_parent.cpp
-	src/test_storage.cpp
+	src/test_storage_1_dontfragment.cpp
+	src/test_storage_2_sparse_runtime.cpp
 )
 if(WIN32)
 	# Checks Gaia's own Win32 declarations against the Windows SDK.
@@ -59,9 +70,11 @@ set(PROJ_NAME_NO_AUTOREG "gaia_test_no_autoreg")
 # files that define them. Compiling the other test files here costs build time and adds no coverage.
 set(GAIA_TEST_NO_AUTOREG_SOURCES
 	src/main.cpp
-	src/test_misc.cpp
+	src/test_misc_1_components.cpp
+	src/test_misc_2_pairs_typed.cpp
 	src/test_serialization.cpp
-	src/test_storage.cpp
+	src/test_storage_1_dontfragment.cpp
+	src/test_storage_2_sparse_runtime.cpp
 )
 gaia_configure_test_target(${PROJ_NAME_NO_AUTOREG} ${GAIA_TEST_NO_AUTOREG_SOURCES})
 target_compile_definitions(${PROJ_NAME_NO_AUTOREG} PRIVATE GAIA_ECS_AUTO_COMPONENT_REGISTRATION=0)
