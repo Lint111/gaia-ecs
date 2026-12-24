@@ -6469,3 +6469,82 @@ TEST_CASE("Query - Iter auto view accessors") {
 		CHECK(p1.z == doctest::Approx(7.0f));
 	}
 }
+
+TEST_CASE("Query depth_order prunes by the parent only when other pairs surround it") {
+	TestWorld twld;
+
+	const auto otherRel = wld.add();
+	const auto otherTarget = wld.add();
+	const auto parent = wld.add();
+	const auto lastTarget = wld.add();
+	const auto node = wld.add();
+	CHECK(otherTarget.id() < parent.id());
+	CHECK(parent.id() < lastTarget.id());
+
+	wld.add(node, ecs::Pair(otherRel, otherTarget));
+	wld.child(node, parent);
+	wld.add(node, ecs::Pair(otherRel, lastTarget));
+	wld.add<Position>(node, {0, 0, 0});
+
+	auto q = wld.query().all<Position>().depth_order(ecs::ChildOf);
+	const auto visited = [&]() {
+		uint32_t cnt = 0;
+		q.each([&](ecs::Entity e) {
+			CHECK(e == node);
+			++cnt;
+		});
+		return cnt;
+	};
+
+	CHECK(visited() == 1);
+	// The targets of the other relation are not parents.
+	wld.enable(otherTarget, false);
+	wld.enable(lastTarget, false);
+	CHECK(visited() == 1);
+	wld.enable(parent, false);
+	CHECK(visited() == 0);
+	wld.enable(parent, true);
+	CHECK(visited() == 1);
+}
+
+TEST_CASE("Relationship exclusive relation next to non-adjacent pairs") {
+	TestWorld twld;
+
+	const auto many = wld.add();
+	const auto single = wld.add();
+	wld.add(single, ecs::Exclusive);
+	const auto t1 = wld.add();
+	const auto t2 = wld.add();
+	const auto t3 = wld.add();
+
+	const auto entity = wld.add();
+	wld.add(entity, {many, t1});
+	wld.add(entity, {single, t1});
+	wld.add(entity, {many, t3});
+
+	const auto collect = [&](ecs::Entity rel) {
+		cnt::darr<ecs::Entity> res;
+		wld.targets(entity, rel, [&](ecs::Entity target) {
+			res.push_back(target);
+		});
+		return res;
+	};
+	const auto check = [&](ecs::Entity singleTarget) {
+		const auto manyTargets = collect(many);
+		CHECK(manyTargets.size() == 2);
+		if (manyTargets.size() == 2) {
+			CHECK(manyTargets[0] == t1);
+			CHECK(manyTargets[1] == t3);
+		}
+		const auto singleTargets = collect(single);
+		CHECK(singleTargets.size() == 1);
+		if (singleTargets.size() == 1)
+			CHECK(singleTargets[0] == singleTarget);
+		CHECK(wld.target(entity, single) == singleTarget);
+	};
+
+	check(t1);
+	// An exclusive relation replaces its target; the new pair lies between the two others.
+	wld.add(entity, {single, t2});
+	check(t2);
+}
