@@ -6139,3 +6139,95 @@ TEST_CASE("Query - Iter auto view accessors") {
 		CHECK(p1.z == doctest::Approx(7.0f));
 	}
 }
+
+// The pairs of an archetype are sorted by target first, so with targets that fall while the relations rise the pair
+// of an open term stands before the pair that matched the previous term.
+TEST_CASE("Query - open pair terms match for every order of the targets") {
+	struct Row {
+		int value;
+	};
+
+	const auto check_rows = [](ecs::Query& q, std::initializer_list<ecs::Entity> expected) {
+		cnt::darr<ecs::Entity> rows;
+		q.each([&](ecs::Iter& it) {
+			auto ents = it.view<ecs::Entity>();
+			GAIA_EACH(it) rows.push_back(ents[i]);
+		});
+
+		CHECK(q.count() == (uint32_t)expected.size());
+		CHECK(rows.size() == (uint32_t)expected.size());
+		for (const auto e: expected)
+			CHECK(core::has(rows, e));
+	};
+
+	const auto open_terms = [&](uint32_t links, bool falling, bool cached, bool queryFirst) {
+		TestWorld twld;
+		cnt::darr<ecs::Entity> relations, targetsA, targetsB;
+		GAIA_FOR(links) relations.push_back(wld.add());
+		GAIA_FOR(links) targetsA.push_back(wld.add());
+		GAIA_FOR(links) targetsB.push_back(wld.add());
+
+		auto q = cached ? wld.query() : wld.uquery();
+		q.all<Row>();
+		for (const auto relation: relations)
+			q.all(ecs::Pair(relation, ecs::All));
+		if (queryFirst)
+			CHECK(q.count() == 0);
+
+		const auto add_row = [&](const cnt::darr<ecs::Entity>& targets, uint32_t cnt) {
+			const auto e = wld.add();
+			wld.add<Row>(e, {1});
+			GAIA_FOR(cnt) wld.add(e, ecs::Pair(relations[i], targets[falling ? links - 1 - i : i]));
+			return e;
+		};
+		const auto first = add_row(targetsA, links);
+		const auto second = add_row(targetsB, links);
+		// The last link is missing, so this row must not be found.
+		(void)add_row(targetsA, links - 1);
+
+		check_rows(q, {first, second});
+	};
+
+	const auto open_and_exact_term = [&](bool falling, bool cached, bool openFirst) {
+		TestWorld twld;
+		const auto relA = wld.add();
+		const auto relB = wld.add();
+		const auto low = wld.add();
+		const auto high = wld.add();
+		const auto targetA = falling ? high : low;
+		const auto targetB = falling ? low : high;
+
+		const auto both = wld.add();
+		wld.add<Row>(both, {1});
+		wld.add(both, ecs::Pair(relA, targetA));
+		wld.add(both, ecs::Pair(relB, targetB));
+		const auto onlyA = wld.add();
+		wld.add<Row>(onlyA, {2});
+		wld.add(onlyA, ecs::Pair(relA, targetA));
+
+		auto exact = cached ? wld.query() : wld.uquery();
+		auto without = cached ? wld.query() : wld.uquery();
+		exact.all<Row>();
+		without.all<Row>();
+		if (openFirst) {
+			exact.all(ecs::Pair(relA, ecs::All)).all(ecs::Pair(relB, targetB));
+			without.all(ecs::Pair(relA, ecs::All)).no(ecs::Pair(relB, ecs::All));
+		} else {
+			exact.all(ecs::Pair(relA, targetA)).all(ecs::Pair(relB, ecs::All));
+			without.no(ecs::Pair(relB, ecs::All)).all(ecs::Pair(relA, targetA));
+		}
+		check_rows(exact, {both});
+		check_rows(without, {onlyA});
+	};
+
+	for (const bool falling: {false, true})
+		for (const bool cached: {false, true})
+			for (const bool first: {false, true}) {
+				CAPTURE(falling);
+				CAPTURE(cached);
+				CAPTURE(first);
+				open_terms(2, falling, cached, first);
+				open_terms(5, falling, cached, first);
+				open_and_exact_term(falling, cached, first);
+			}
+}
