@@ -49428,22 +49428,15 @@ namespace gaia {
 				GAIA_NODISCARD inline bool exec_not_impl(const QueryCompileCtx& comp, MatchingCtx& ctx) {
 					ctx.idsToMatch = std::span{comp.ids_not.data(), comp.ids_not.size()};
 
-					if (ctx.targetEntities.empty()) {
-						// We searched for nothing more than NOT matches
-						if (ctx.pMatchesArr->empty()) {
-							// If there are no previous matches (no ALL or OR matches),
-							// we need to search among all archetypes.
-							match_archetype_inter<detail::OpNo, Style>(ctx, EntityBadLookupKey, ctx.allArchetypes);
-						} else {
-							match_archetype_no_2<Style>(ctx);
-						}
-					} else {
-						// We searched for nothing more than NOT matches
-						if (ctx.pMatchesArr->empty())
-							match_archetype_inter<detail::OpNo, Style>(ctx, ctx.allArchetypes);
-						else
-							match_archetype_no_2<Style>(ctx);
-					}
+					// ALL and OR terms chose the candidates, possibly none, and a matched source OR term chose all archetypes.
+					// NOT terms can only remove from them. Without such a term we search among all archetypes.
+					const bool hasCandidates = !comp.ids_all.empty() || !comp.ids_or.empty() || ctx.skipOr;
+					if (hasCandidates)
+						match_archetype_no_2<Style>(ctx);
+					else if (ctx.targetEntities.empty())
+						match_archetype_inter<detail::OpNo, Style>(ctx, EntityBadLookupKey, ctx.allArchetypes);
+					else
+						match_archetype_inter<detail::OpNo, Style>(ctx, ctx.allArchetypes);
 
 					return true;
 				}
