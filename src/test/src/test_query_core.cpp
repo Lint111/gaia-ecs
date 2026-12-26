@@ -6378,3 +6378,137 @@ TEST_CASE("Query - every excluded id finds all other rows, whatever its mask bit
 			check(shape, cached);
 		}
 }
+
+TEST_CASE("Query - no() after or() terms without a match finds nothing") {
+	// The first two shapes take plain ids, the third takes pairs with a wildcard
+	enum class Shape { OrNo, AllOrNo, OrPairNo };
+
+	const auto check = [](Shape shape, bool cached, bool queryFirst, bool hasA, bool hasB) {
+		TestWorld twld;
+		const auto common = wld.add(), excluded = wld.add(), relA = wld.add(), relB = wld.add(), target = wld.add();
+		const bool pairs = shape == Shape::OrPairNo;
+		const auto addOr = [&](ecs::Entity e, ecs::Entity id) {
+			if (pairs)
+				wld.add(e, ecs::Pair(id, target));
+			else
+				wld.add(e, id);
+		};
+
+		auto q = cached ? wld.query() : wld.uquery();
+		if (shape == Shape::AllOrNo)
+			q.all(common);
+		if (pairs)
+			q.or_(ecs::Pair(relA, ecs::All)).or_(ecs::Pair(relB, ecs::All));
+		else
+			q.or_(relA).or_(relB);
+		q.no(excluded);
+
+		cnt::darr<ecs::Entity> expected;
+		const auto compare = [&]() {
+			// Every found row counts, so rows of the world itself show as well
+			uint32_t found = 0, wrong = 0;
+			q.each([&](ecs::Iter& it) {
+				auto ents = it.view<ecs::Entity>();
+				GAIA_EACH(it) {
+					++found;
+					wrong += core::has(expected, ents[i]) ? 0U : 1U;
+				}
+			});
+			CHECK(found == (uint32_t)expected.size());
+			CHECK(wrong == 0);
+			CHECK(q.count() == (uint32_t)expected.size());
+			CHECK(q.empty() == expected.empty());
+		};
+		const auto row = [&](bool a, bool b, bool no) {
+			const auto e = wld.add();
+			wld.add(e, common);
+			if (a)
+				addOr(e, relA);
+			if (b)
+				addOr(e, relB);
+			if (no)
+				wld.add(e, excluded);
+			if ((a || b) && !no)
+				expected.push_back(e);
+			return e;
+		};
+
+		if (queryFirst)
+			compare();
+		(void)row(false, false, false);
+		(void)row(false, false, true);
+		if (hasA) {
+			(void)row(true, false, false);
+			(void)row(true, false, true);
+		}
+		if (hasB) {
+			(void)row(false, true, false);
+			(void)row(false, true, true);
+		}
+		if (hasA && hasB)
+			(void)row(true, true, false);
+		compare();
+
+		// A new kind of row without an "or" id must not appear, also when the query had matches before
+		wld.add(row(false, false, false), wld.add());
+		compare();
+
+		// Rows that match later are found
+		(void)row(true, false, false);
+		compare();
+		wld.add(row(false, true, false), wld.add());
+		compare();
+		wld.add(row(false, false, false), wld.add());
+		compare();
+	};
+
+	for (const auto shape: {Shape::OrNo, Shape::AllOrNo, Shape::OrPairNo})
+		for (const bool cached: {false, true})
+			for (const bool queryFirst: {false, true})
+				for (const bool hasA: {false, true})
+					for (const bool hasB: {false, true}) {
+						CAPTURE((uint32_t)shape);
+						CAPTURE(cached);
+						CAPTURE(queryFirst);
+						CAPTURE(hasA);
+						CAPTURE(hasB);
+						check(shape, cached, queryFirst, hasA, hasB);
+					}
+}
+
+TEST_CASE("Query - no() removes from all rows after a matched source or() term") {
+	for (const bool cached: {false, true})
+		for (const bool withIdOr: {false, true}) {
+			CAPTURE(cached);
+			CAPTURE(withIdOr);
+			TestWorld twld;
+			const auto source = wld.add(), flag = wld.add(), orA = wld.add(), excluded = wld.add();
+			const auto plain = wld.add(), without = wld.add(), with = wld.add();
+			wld.add(plain, wld.add());
+			wld.add(without, orA);
+			wld.add(with, orA);
+			wld.add(with, excluded);
+
+			auto q = cached ? wld.query() : wld.uquery();
+			q.or_(flag, ecs::QueryTermOptions{}.src(source));
+			if (withIdOr)
+				q.or_(orA);
+			q.no(excluded);
+
+			const auto compare = [&](bool plainExpected, bool withoutExpected) {
+				cnt::darr<ecs::Entity> found;
+				q.each([&](ecs::Iter& it) {
+					auto ents = it.view<ecs::Entity>();
+					GAIA_EACH(it) found.push_back(ents[i]);
+				});
+				CHECK(core::has(found, plain) == plainExpected);
+				CHECK(core::has(found, without) == withoutExpected);
+				CHECK_FALSE(core::has(found, with));
+			};
+			compare(false, withIdOr);
+			wld.add(source, flag);
+			compare(true, true);
+			wld.del(source, flag);
+			compare(false, withIdOr);
+		}
+}
