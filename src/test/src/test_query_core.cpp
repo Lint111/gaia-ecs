@@ -6326,25 +6326,36 @@ TEST_CASE("Query - excluded ids do not hide rows that share their mask bit") {
 }
 
 TEST_CASE("Query - every excluded id finds all other rows, whatever its mask bit") {
-	TestWorld twld;
-
 	// Consecutive ids are spread over all bits of the mask
 	constexpr uint32_t RowCnt = 256;
-	cnt::darr<ecs::Entity> tags, rows;
-	GAIA_FOR(RowCnt) {
-		tags.push_back(wld.add());
-		rows.push_back(wld.add());
-		wld.add(rows[i], tags[i]);
-	}
+	enum class Shape { No, AllNo, AnyNo, OrNo };
+
+	const auto check = [](Shape shape, bool cached) {
+		TestWorld twld;
+		const auto common = wld.add(), orA = wld.add(), orB = wld.add();
+		cnt::darr<ecs::Entity> tags, rows;
+		GAIA_FOR(RowCnt) {
+			tags.push_back(wld.add());
+			rows.push_back(wld.add());
+			wld.add(rows[i], common);
+			wld.add(rows[i], i % 2 == 0 ? orA : orB);
+			wld.add(rows[i], tags[i]);
+		}
 #if !GAIA_USE_PARTITIONED_BLOOM_FILTER
-	CHECK(ecs::build_entity_mask({tags.data(), tags.size()}) == ~0ULL);
+		CHECK(ecs::build_entity_mask({tags.data(), tags.size()}) == ~0ULL);
 #endif
 
-	uint32_t missed = 0, wrong = 0;
-	for (const bool cached: {false, true}) {
+		uint32_t missed = 0, wrong = 0;
 		GAIA_FOR(RowCnt) {
 			auto q = cached ? wld.query() : wld.uquery();
+			if (shape == Shape::AllNo)
+				q.all(common);
+			if (shape == Shape::AnyNo)
+				q.any(orA);
+			if (shape == Shape::OrNo)
+				q.or_(orA).or_(orB);
 			q.no(tags[i]);
+
 			cnt::darr<ecs::Entity> found;
 			q.each([&](ecs::Iter& it) {
 				auto ents = it.view<ecs::Entity>();
@@ -6356,7 +6367,14 @@ TEST_CASE("Query - every excluded id finds all other rows, whatever its mask bit
 				wrong += j == i && visited ? 1U : 0U;
 			}
 		}
-	}
-	CHECK(missed == 0);
-	CHECK(wrong == 0);
+		CHECK(missed == 0);
+		CHECK(wrong == 0);
+	};
+
+	for (const auto shape: {Shape::No, Shape::AllNo, Shape::AnyNo, Shape::OrNo})
+		for (const bool cached: {false, true}) {
+			CAPTURE((uint32_t)shape);
+			CAPTURE(cached);
+			check(shape, cached);
+		}
 }
