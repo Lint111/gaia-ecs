@@ -6231,3 +6231,132 @@ TEST_CASE("Query - open pair terms match for every order of the targets") {
 				open_and_exact_term(falling, cached, first);
 			}
 }
+
+TEST_CASE("Query - excluded ids do not hide rows that share their mask bit") {
+	// The query mask holds one bit per id, so different ids can share a bit. Such a shared bit must not count as proof
+	// that an archetype has the excluded id. Every row has a tag of its own, so there are more tags than bits.
+	enum class Shape { No, NoNo, AllNo, AnyNo, OrNo, OrNoNo };
+
+	const auto check = [](Shape shape, bool cached, bool queryFirst) {
+		TestWorld twld;
+		constexpr uint32_t RowCnt = 300;
+
+		const auto common = wld.add(), orA = wld.add(), orB = wld.add();
+		cnt::darr<ecs::Entity> tags, rows;
+		GAIA_FOR(RowCnt) tags.push_back(wld.add());
+		const auto excluded = tags[7], excluded2 = tags[11];
+		const bool two = shape == Shape::NoNo || shape == Shape::OrNoNo;
+		const bool hasOr = shape == Shape::OrNo || shape == Shape::OrNoNo;
+
+		uint32_t sharedBits = 0;
+		GAIA_FOR(RowCnt) {
+			if (tags[i] == excluded)
+				continue;
+			const auto mask = ecs::build_entity_mask({&tags[i], 1});
+			sharedBits += ecs::match_entity_mask(mask, ecs::build_entity_mask({&excluded, 1})) ? 1U : 0U;
+		}
+#if !GAIA_USE_PARTITIONED_BLOOM_FILTER
+		CHECK(sharedBits > 0);
+#endif
+
+		auto q = cached ? wld.query() : wld.uquery();
+		if (shape == Shape::AllNo)
+			q.all(common);
+		if (shape == Shape::AnyNo)
+			q.any(orA);
+		if (hasOr)
+			q.or_(orA).or_(orB);
+		q.no(excluded);
+		if (two)
+			q.no(excluded2);
+
+		const auto compare = [&]() {
+			cnt::darr<ecs::Entity> found;
+			q.each([&](ecs::Iter& it) {
+				auto ents = it.view<ecs::Entity>();
+				GAIA_EACH(it) found.push_back(ents[i]);
+			});
+
+			uint32_t missed = 0, wrong = 0;
+			for (const auto row: rows) {
+				const bool expected = !wld.has(row, excluded) && (!two || !wld.has(row, excluded2)) &&
+															(!hasOr || wld.has(row, orA) || wld.has(row, orB));
+				const bool visited = core::has(found, row);
+				missed += expected && !visited ? 1U : 0U;
+				wrong += !expected && visited ? 1U : 0U;
+			}
+			CHECK(missed == 0);
+			CHECK(wrong == 0);
+			CHECK(q.count() == (uint32_t)found.size());
+		};
+
+		// With "queryFirst" the query is used before any row exists and again halfway, so later rows reach a query that
+		// already has matches. Without it the query sees all rows at once.
+		if (queryFirst)
+			compare();
+		GAIA_FOR(RowCnt) {
+			const auto row = wld.add();
+			wld.add(row, common);
+			wld.add(row, tags[i]);
+			// Every third row has none of the "or" ids
+			if (i % 3 != 0)
+				wld.add(row, i % 3 == 1 ? orA : orB);
+			rows.push_back(row);
+			if (queryFirst && i == RowCnt / 2)
+				compare();
+		}
+		compare();
+		compare();
+
+		// A row that gets the excluded id leaves, and comes back without it
+		wld.add(rows[1], excluded);
+		compare();
+		wld.del(rows[1], excluded);
+		compare();
+	};
+
+	for (const auto shape: {Shape::No, Shape::NoNo, Shape::AllNo, Shape::AnyNo, Shape::OrNo, Shape::OrNoNo})
+		for (const bool cached: {false, true})
+			for (const bool queryFirst: {false, true}) {
+				CAPTURE((uint32_t)shape);
+				CAPTURE(cached);
+				CAPTURE(queryFirst);
+				check(shape, cached, queryFirst);
+			}
+}
+
+TEST_CASE("Query - every excluded id finds all other rows, whatever its mask bit") {
+	TestWorld twld;
+
+	// Consecutive ids are spread over all bits of the mask
+	constexpr uint32_t RowCnt = 256;
+	cnt::darr<ecs::Entity> tags, rows;
+	GAIA_FOR(RowCnt) {
+		tags.push_back(wld.add());
+		rows.push_back(wld.add());
+		wld.add(rows[i], tags[i]);
+	}
+#if !GAIA_USE_PARTITIONED_BLOOM_FILTER
+	CHECK(ecs::build_entity_mask({tags.data(), tags.size()}) == ~0ULL);
+#endif
+
+	uint32_t missed = 0, wrong = 0;
+	for (const bool cached: {false, true}) {
+		GAIA_FOR(RowCnt) {
+			auto q = cached ? wld.query() : wld.uquery();
+			q.no(tags[i]);
+			cnt::darr<ecs::Entity> found;
+			q.each([&](ecs::Iter& it) {
+				auto ents = it.view<ecs::Entity>();
+				GAIA_EACH_(it, k) found.push_back(ents[k]);
+			});
+			GAIA_FOR_(RowCnt, j) {
+				const bool visited = core::has(found, rows[j]);
+				missed += j != i && !visited ? 1U : 0U;
+				wrong += j == i && visited ? 1U : 0U;
+			}
+		}
+	}
+	CHECK(missed == 0);
+	CHECK(wrong == 0);
+}
