@@ -47739,8 +47739,11 @@ namespace gaia {
 				};
 				// Operator NOT (used by query::no)
 				struct OpNo {
-					static bool check_mask(const QueryMask& maskArchetype, const QueryMask& maskQuery) {
-						return !match_entity_mask(maskArchetype, maskQuery);
+					static bool
+					check_mask([[maybe_unused]] const QueryMask& maskArchetype, [[maybe_unused]] const QueryMask& maskQuery) {
+						// Different ids can share a bit of the mask. A shared bit does not prove that the archetype has an
+						// excluded id, so the mask alone can never reject an archetype here. match_res decides.
+						return true;
 					}
 					static void restart(uint32_t& idx) {
 						idx = 0;
@@ -49366,26 +49369,7 @@ namespace gaia {
 
 							core::swap_erase(*ctx.pMatchesArr, i);
 						}
-					}
-#if GAIA_USE_PARTITIONED_BLOOM_FILTER >= 0
-					else if constexpr (Style == MatchingStyle::Simple) {
-						for (uint32_t i = 0; i < ctx.pMatchesArr->size();) {
-							const auto* pArchetype = (*ctx.pMatchesArr)[i];
-
-							// Try early exit
-							if (OpNo::check_mask(pArchetype->queryMask(), ctx.queryMask))
-								continue;
-
-							if (match_res<OpNo>(*pArchetype, ctx.idsToMatch)) {
-								++i;
-								continue;
-							}
-
-							core::swap_erase(*ctx.pMatchesArr, i);
-						}
-					}
-#endif
-					else {
+					} else {
 						for (uint32_t i = 0; i < ctx.pMatchesArr->size();) {
 							const auto* pArchetype = (*ctx.pMatchesArr)[i];
 
